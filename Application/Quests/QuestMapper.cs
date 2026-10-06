@@ -17,7 +17,7 @@ namespace Application.Quests
     /// </summary>
     public class QuestMapper(IMapper mapper) : IQuestMapper
     {
-        public QuestDetailsDto MapToDto(Quest quest, DateOnly today, bool includeLegacyType = false)
+        public QuestDetailsDto MapToDto(Quest quest, DateOnly today)
         {
             return new QuestDetailsDto
             {
@@ -37,8 +37,7 @@ namespace Application.Quests
                 CurrentPeriod = ToCurrentPeriodDto(quest, today),
                 LastCompletedAt = quest.LastCompletedAt,
                 Statistics = ToDto(quest.Statistics),
-                Labels = [.. quest.Quest_QuestLabels.Select(mapper.Map<QuestLabelDto>)],
-                LegacyQuestType = includeLegacyType ? LegacyQuestTypeOf(quest.Schedule).ToString() : null
+                Labels = [.. quest.Quest_QuestLabels.Select(mapper.Map<QuestLabelDto>)]
             };
         }
 
@@ -170,19 +169,5 @@ namespace Application.Quests
             return remaining > perDay * (remainingDays - 1);
         }
 
-        /// <summary>
-        /// Best-effort mapping back onto the retired <c>QuestTypeEnum</c>, for the compatibility routes only.
-        /// Schedules the old model could not express (a Week unit, an interval above 1) land on the nearest
-        /// type, which is why the shim is temporary rather than permanent.
-        /// </summary>
-        public static QuestTypeEnum LegacyQuestTypeOf(QuestSchedule schedule) => schedule.Unit switch
-        {
-            PeriodUnitEnum.None => QuestTypeEnum.OneTime,
-            PeriodUnitEnum.Day => schedule.Weekdays.HasValue ? QuestTypeEnum.Weekly : QuestTypeEnum.Daily,
-            PeriodUnitEnum.Week => QuestTypeEnum.Weekly,
-            PeriodUnitEnum.Month => QuestTypeEnum.Monthly,
-            PeriodUnitEnum.Year => QuestTypeEnum.Seasonal,
-            _ => QuestTypeEnum.OneTime
-        };
     }
 }

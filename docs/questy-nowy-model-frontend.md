@@ -14,8 +14,8 @@ zastępuje ten plik.
    **2 litry wody**, sezonowy quest który **wraca co roku**.
 4. 🟢 **Nadrabianie zaległości**: zapomniane odhaczenie można uzupełnić do 2 dni wstecz —
    `GET /quests/catch-up` daje gotową listę.
-5. 🟡 `GET /quests?legacyType=Daily` odtwarza stary podział ekranów, ale po przeglądzie FE ustaliliśmy,
-   że **nie budujemy na nim** — jedna lista z filtrami, a `legacyType` znika razem z krokiem 2 migracji.
+5. 🟡 Stare typy questów nie istnieją już nigdzie — most `?legacyType=`, pole `legacyQuestType` i kolumny
+   w bazie zniknęły wraz z krokiem 2 migracji (06.10.2026). Filtrujcie przez `?unit=`.
 
 ---
 
@@ -299,8 +299,7 @@ Granice sezonów po stronie BE są dokładnie takie, jak w Waszej tabeli
 - [ ] Blokować przycisk po osiągnięciu `maxCompletionsPerDay` (albo obsłużyć 409).
 - [ ] `currentPeriod === null` → „niezaplanowane”, nie „nieudane”.
 - [ ] Dodać kartę catch-up (`GET /quests/catch-up`), ukrytą gdy `days` puste.
-- [ ] Zastąpić pięć list per-typ **jedną** listą z `GET /quests` i filtrami po stronie klienta
-      (ustalenie z przeglądu FE — `?legacyType=` celowo nie używamy).
+- [ ] Zastąpić pięć list per-typ **jedną** listą z `GET /quests` i filtrami po stronie klienta.
 - [ ] Poprawić `byWeekday` (zmiana kształtu) i rozdzielić `dailyCompletionRate` / `periodic`.
 - [ ] Pokazywać `streakUnit` przy serii.
 - [ ] `Partial` jako częściowy postęp, nie jako sukces.

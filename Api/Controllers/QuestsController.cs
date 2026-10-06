@@ -78,17 +78,14 @@ namespace Api.Controllers
         }
 
         /// <summary>
-        /// All of the caller's quests. Filter by <c>unit</c> ("Day", "Week", "Month", "Year", "None"), or by
-        /// <c>legacyType</c> ("Daily", "Weekly", "Monthly", "OneTime", "Seasonal") to reproduce the old
-        /// per-type screens exactly while the client catches up.
+        /// All of the caller's quests. Filter by <c>unit</c> ("Day", "Week", "Month", "Year", "None").
         /// </summary>
         [HttpGet]
         public async Task<ActionResult<IEnumerable<QuestDetailsDto>>> GetQuests(
             [FromQuery] string? unit = null,
-            [FromQuery] string? legacyType = null,
             CancellationToken cancellationToken = default)
         {
-            var query = new GetQuestsQuery(JwtHelpers.GetCurrentUserProfileId(User), unit, legacyType);
+            var query = new GetQuestsQuery(JwtHelpers.GetCurrentUserProfileId(User), unit);
 
             return Ok(await sender.Send(query, cancellationToken));
         }

@@ -14,16 +14,8 @@ namespace Domain.Interfaces.Repositories
         /// </summary>
         Task<IEnumerable<Quest>> GetActiveQuestsForDisplayAsync(int userProfileId, DateOnly today, CancellationToken cancellationToken = default);
 
-        /// <summary>
-        /// All of a user's quests, optionally narrowed by schedule unit or by one of the retired quest types.
-        /// <para>
-        /// <paramref name="legacyType"/> reproduces the old buckets exactly, so the existing per-type screens
-        /// keep grouping quests the way users already expect. It exists because the Daily/Weekly split moved:
-        /// a "Mon/Wed/Fri" quest is now a Day schedule with a weekday filter, so plain <paramref name="unit"/>
-        /// filtering would relocate it from the Weekly screen to the Daily one.
-        /// </para>
-        /// </summary>
-        Task<IEnumerable<Quest>> GetQuestsForDisplayAsync(int userProfileId, PeriodUnitEnum? unit, QuestTypeEnum? legacyType, CancellationToken cancellationToken = default);
+        /// <summary>All of a user's quests, optionally narrowed to one schedule unit.</summary>
+        Task<IEnumerable<Quest>> GetQuestsForDisplayAsync(int userProfileId, PeriodUnitEnum? unit, CancellationToken cancellationToken = default);
 
         Task<Quest?> GetQuestByIdAsync(int questId, int userProfileId, bool asNoTracking, CancellationToken cancellationToken = default);
 

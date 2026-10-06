@@ -2840,13 +2840,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "legacyType",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -8171,10 +8164,6 @@
             "items": {
               "$ref": "#/components/schemas/QuestLabelDto"
             },
-            "nullable": true
-          },
-          "legacyQuestType": {
-            "type": "string",
             "nullable": true
           }
         },

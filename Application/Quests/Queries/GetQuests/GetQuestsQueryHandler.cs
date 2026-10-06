@@ -22,20 +22,11 @@ namespace Application.Quests.Queries.GetQuests
                 ? null
                 : QuestScheduleTranslator.ParseUnit(request.Unit);
 
-            QuestTypeEnum? legacyType = null;
-            if (request.LegacyType is not null)
-            {
-                if (!Enum.TryParse<QuestTypeEnum>(request.LegacyType, ignoreCase: true, out var parsed))
-                    throw new InvalidArgumentException($"'{request.LegacyType}' is not a valid quest type.");
-
-                legacyType = parsed;
-            }
-
             var quests = await unitOfWork.Quests
-                .GetQuestsForDisplayAsync(request.UserProfileId, unit, legacyType, cancellationToken)
+                .GetQuestsForDisplayAsync(request.UserProfileId, unit, cancellationToken)
                 .ConfigureAwait(false);
 
-            return quests.Select(quest => questMapper.MapToDto(quest, today, includeLegacyType: true)).ToList();
+            return quests.Select(quest => questMapper.MapToDto(quest, today)).ToList();
         }
     }
 }

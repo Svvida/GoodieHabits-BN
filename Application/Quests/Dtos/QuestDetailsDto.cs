@@ -36,13 +36,6 @@ namespace Application.Quests.Dtos
         public DateTime? LastCompletedAt { get; init; }
         public RepeatableQuestStatisticsDto? Statistics { get; init; }
         public ICollection<QuestLabelDto> Labels { get; init; } = [];
-
-        /// <summary>
-        /// The nearest old <c>QuestType</c> for this schedule. Written only for the deprecated compatibility
-        /// routes, so an installed app build keeps working through one release; new clients read
-        /// <see cref="Schedule"/>.
-        /// </summary>
-        public string? LegacyQuestType { get; init; }
     }
 
     /// <param name="Unit">"None", "Day", "Week", "Month" or "Year" — what one accountability period is.</param>

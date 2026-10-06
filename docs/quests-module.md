@@ -1,15 +1,52 @@
 # Quests module — decisions and rules
 
-> Reference for the quest feature domain after the flexible-recurrence rebuild (2026-09-12).
-> `ARCHITECTURE.md` §6 is the summary; this file holds the reasoning. The build plan that produced it is
-> [`quests-module-plan.md`](./quests-module-plan.md) — **delete that once step 2 has shipped**, the way
-> `FINANCE_MODULE_PLAN.md` and `workouts-module-plan.md` were handled.
+> Reference for the quest feature domain after the flexible-recurrence rebuild.
+> `ARCHITECTURE.md` §6 is the summary; this file holds the reasoning.
+> **Shipped in full on 2026-10-06** — both migration steps applied, legacy columns dropped.
+> The build plan that produced it has been folded in here and deleted, the way `FINANCE_MODULE_PLAN.md`
+> and `workouts-module-plan.md` were.
 >
 > FE contract: [`quests-api-schema.ts`](./quests-api-schema.ts) + [`questy-nowy-model-frontend.md`](./questy-nowy-model-frontend.md).
+> The review that shaped the final contract: [`odpowiedz-na-przeglad-fe.md`](./odpowiedz-na-przeglad-fe.md).
 
 ---
 
-## 1. The shape
+## 1. Why this exists
+
+The old model kept the recurrence shape in `QuestTypeEnum` and completion in a boolean, which made a
+whole class of ordinary habit unrepresentable:
+
+| Wanted | Why it was impossible |
+|---|---|
+| Brush teeth twice a day | An occurrence was a boolean — there was no count |
+| Exercise at least twice a week, any days | "Weekly" meant "on these weekdays", not "this many times" |
+| Every other day | No interval |
+| Drink 2 L of water | No amount, no unit |
+| A seasonal habit that returns each year | Seasonal quests never reset; after the first completion they stayed done for ever |
+
+Each `QuestTypeEnum` value also cost a satellite table, a command, a request, a handler, a validator, a
+DTO, a controller region and a branch in every switch — so adding "N times per week" meant touching all
+of them. That cost is what the split below removes.
+
+| Habit | Schedule | Target |
+|---|---|---|
+| Every day *(old Daily)* | Day | 1 |
+| Mon/Wed/Fri *(old Weekly)* | Day + weekday filter | 1 |
+| Brush teeth twice a day | Day | 2 |
+| At least twice a week, any days | Week | 2, max 1/day |
+| Every other day | Day, interval 2 | 1 |
+| Between the 1st and 5th *(old Monthly)* | Month + day window | 1 |
+| Read on 20 days a month | Month | 20, max 1/day |
+| Drink 2 L | Day | 2 `L` |
+| Each winter *(old Seasonal)* | Year + date window | 1 |
+| One-off *(old OneTime)* | None | 1 |
+
+**Rolling windows ("2 in any 7 days") were deliberately rejected** — they do not map to calendar cells,
+so the calendar, the streaks and the `(QuestId, PeriodStart)` identity all stop making sense.
+
+---
+
+## 2. The shape
 
 Three things the old model kept in one enum and one boolean are now separate:
 
@@ -29,7 +66,7 @@ its unit.
 
 ---
 
-## 2. Rules that are load-bearing
+## 3. Rules that are load-bearing
 
 ### Completion is derived, not stored
 
@@ -129,7 +166,7 @@ nothing. The signal only means something when there were several days to spread 
 
 ---
 
-## 3. Time
+## 4. Time
 
 Unchanged in principle from §6 of `ARCHITECTURE.md`, extended to the new rows:
 
@@ -146,7 +183,7 @@ to `LocalCalendar.LocalDateOn` so the maintenance pre-check can use it without l
 
 ---
 
-## 4. No scheduler, by design
+## 5. No scheduler, by design
 
 ⚠️ **The API runs on shared IIS with an app pool that shuts down after 15 idle minutes.** No timer can be
 relied on to fire, so `BackgroundService`, Hangfire and Quartz are all unusable here.
@@ -171,7 +208,7 @@ maintenance endpoint is the cheapest way to get real scheduling when reminders (
 
 ---
 
-## 5. Google Calendar (phase 3, not built)
+## 6. Google Calendar (phase 3, not built)
 
 Decided: **one-way export of quests as events; completion stays in the app.** Four things in the current
 model keep it cheap:
@@ -188,7 +225,7 @@ and the open question is how much recurrence the Tasks API exposes — needs a s
 
 ---
 
-## 6. Migration (two steps, only the first applied)
+## 7. Migration (complete)
 
 Follows the `QuestCalendarPeriods` precedent. `QuestRecurrenceBackfill` is shared by both steps and
 **every statement is idempotent and scoped to unmigrated rows**, which is what makes a phased deploy
@@ -199,23 +236,52 @@ The scoping matters in both directions. A quest created by the *new* code takes 
 column's default, so an unguarded `UPDATE … WHERE QuestType = 'Daily'` would overwrite a correct Week
 schedule with a Day one. Hence every update also requires the schedule to still be unset.
 
-- **Step 1 (applied to production 2026-09-12):** additive columns, the `QuestCompletions` table, a default
-  constraint on the legacy `QuestType` column so the old API can still insert, and the backfill.
-- **Step 2 (written, deliberately NOT applied):** re-runs the backfill, then hard-fails if any quest still
-  has no schedule, then drops `QuestType`, `IsCompleted`, `NextResetAt`, `WasCompleted` and the three
-  satellite tables. Held back until the FE ships, because the legacy columns are the rollback path.
+- **Step 1 (2026-09-12):** additive columns, the `QuestCompletions` table, a default constraint on the
+  legacy `QuestType` column so the old API could still insert, and the backfill.
+- **Step 1b (2026-09-20):** the backfill again, nothing else. Step 1 shipped eight days before the new API,
+  and migrations run once — so step 1's copy could not sweep what the old API wrote in between. It also
+  repaired a bug in step 1's own backfill: the completion log was written *before* the pass that
+  materializes one-off periods and keyed on the legacy `WasCompleted` flag those rows never carry, leaving
+  17 completed one-offs with no log entry.
+- **Step 2 (2026-10-06):** re-ran the backfill, verified every quest had a schedule, then dropped
+  `QuestType`, `IsCompleted`, `NextResetAt`, `WasCompleted` and the three satellite tables.
 
-⚠️ `dotnet ef database update` with no target applies **everything pending**, including step 2. Always
-name the target migration. And note `-- production` points at the live hosted database while
-`-- Development` points at a local one.
+⚠️ **Migrations apply in id order, and step 2 drops the very columns the sweep reads.** Step 2 was
+renumbered from `20260912125101` to `20260920110200` so it sorts after step 1b; with its original id a
+plain `dotnet ef database update` would have run them the wrong way round. Name the target migration when
+a sequence has an ordering constraint like this, and remember `-- production` points at the live database
+while `-- Development` does not.
 
-**What the backfill does not recover:** `LocalTime` on migrated completions (the user's historical
-timezone is unknowable, so `byHourOfDay` skips those rows), and seasonal periods before the current
-season — deliberately, rather than inventing history.
+**What the backfill could not recover:** `LocalTime` on migrated completions — the user's historical
+timezone is unknowable, so `byHourOfDay` skips those rows — and seasonal periods before the current
+season, deliberately, rather than inventing history.
 
 ---
 
-## 7. Gaps and deferred work
+## 8. Decisions, and what they cost
+
+Settled before the rebuild and unchanged since. Each is cheap to reverse *except* where noted.
+
+| Decision | Rationale |
+|---|---|
+| Rewards granted once per period, never clawed back | Nothing is enforced against the user; policing remove/re-add costs more than it protects. Closes the old coin farm by construction. |
+| One-off quests are a single period | Fits the model, and gives "read 3 chapters by Friday" (target 3) for free. |
+| New routes, no `/api/v2`, no route shim | The FE cut over in one release; only `?legacyType=` bridged the screens, and it is now deleted. |
+| Week start is a per-user setting, default Monday | Changing it only affects periods generated afterwards. |
+| Off-schedule taps recorded, never rewarded | A model that can only record planned activity punishes the deviation most worth recording. |
+| Profile counters key on schedule unit | A legacy Mon/Wed/Fri quest now feeds `CompletedDailyQuests`; only the Balanced Hero badge reads those three counters. |
+| Catch-up window of 2 days | Bounds which *day* a completion may be attributed to — not how long after a deadline a one-off may be finished. |
+
+**Reward shape:** payment is per period, scaled by a unit weight (Day 1, Week 3, Month 8, Year 20) and by
+difficulty and priority. A Day-unit quest with no modifiers still pays 10 XP and 10 coins, exactly as
+before the rebuild — the weighting exists so a habit counted in small units ("10 glasses of water") cannot
+out-earn a bigger commitment through arithmetic alone. The on-time bonus applies only to quests that
+actually have a deadline; the old rule paid it to every repeating quest with an end date, on every
+completion, which made it a flat bonus in disguise.
+
+---
+
+## 9. Gaps and deferred work
 
 - **Phase 2:** skip/excuse days plus a "streak freeze" consumable (the shop already has consumables and
   `ActiveUserEffect`), `AtMost` limit habits (the enum slot ships; the validator rejects it), named time

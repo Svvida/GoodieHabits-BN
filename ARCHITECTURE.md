@@ -224,13 +224,13 @@ on open. A cheap watermark query short-circuits it for the rest of the day.
 This is a deliberate exception to "reads never write", and the hosting is the justification.
 `RunMaintenanceTask` remains a startup safety net, not the mechanism.
 
-### Migration status ⚠️
+### Migration status
 
-The rebuild ships as two migrations. **`QuestFlexibleRecurrence_Step1_AddColumns` is applied to
-production; `..._Step2_Finalize` is deliberately not**, because the legacy columns it drops are the
-rollback path until the client ships. `QuestRecurrenceBackfill` is shared by both and scoped to
-unmigrated rows so a phased deploy is safe. `dotnet ef database update` with no target would apply step 2
-— always name the target migration, and note `-- production` is the live database.
+**Complete as of 2026-10-06.** The rebuild shipped as three migrations — additive columns plus backfill,
+a second sweep of the backfill once the new API was live, then the drop of `QuestType`, `IsCompleted`,
+`NextResetAt`, `WasCompleted` and the three satellite tables. `QuestRecurrenceBackfill` is shared by all
+of them and scoped to unmigrated rows, which is what made the phased deploy safe. See
+[`docs/quests-module.md`](./docs/quests-module.md) §7 for the sequence and the ordering trap it contains.
 
 ---
 

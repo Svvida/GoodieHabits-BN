@@ -2,7 +2,7 @@ namespace Domain.Enums
 {
     /// <summary>
     /// The calendar unit a quest's accountability period is measured in. This replaces
-    /// <see cref="QuestTypeEnum"/> as the thing that decides which periods exist.
+    /// the retired <c>QuestTypeEnum</c> as the thing that decides which periods exist.
     /// </summary>
     public enum PeriodUnitEnum
     {

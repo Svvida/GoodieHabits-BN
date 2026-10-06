@@ -21,14 +21,14 @@
  *   OLD                                        NEW
  *   POST   /api/quests/daily                   POST   /api/quests            (schedule in the body)
  *   PUT    /api/quests/daily/{id}              PUT    /api/quests/{id}
- *   GET    /api/quests/{questType}             GET    /api/quests?legacyType=Daily
+ *   GET    /api/quests/{questType}             GET    /api/quests?unit=Day
  *   GET    /api/quests/{questType}/{id}        GET    /api/quests/{id}
  *   DELETE /api/quests/{questType}/{id}        DELETE /api/quests/{id}
  *   PATCH  /api/quests/{qt}/{id}/completion    POST   /api/quests/{id}/completions
  *
- * `?legacyType=` can reproduce the retired per-type buckets, but the FE decided (2026-09-12) to cut over
- * in one release instead, so NOTHING SHOULD BE BUILT ON IT — the parameter and the `legacyQuestType`
- * field are removed together with step 2 of the migration.
+ * The retired quest types are gone for good as of 2026-10-06: the `?legacyType=` bridge, the
+ * `legacyQuestType` field and the underlying columns were all removed with step 2 of the migration.
+ * Filter with `?unit=` instead.
  * ═══════════════════════════════════════════════════════════════════════════════════════════
  */
 
@@ -85,9 +85,6 @@ export type CompletionSource = 'App' | 'Widget' | 'Calendar' | 'Import';
  *  - Skipped   — reserved (phase 2). Excluded from rates; does not break a streak.
  */
 export type QuestPeriodOutcome = 'Completed' | 'Missed' | 'Pending' | 'Partial' | 'Skipped';
-
-/** The retired quest types. Accepted only as a filter on GET /api/quests. */
-export type LegacyQuestType = 'OneTime' | 'Daily' | 'Weekly' | 'Monthly' | 'Seasonal';
 
 // ──────────────────────────── Schedule & target ───────────────────────────
 
@@ -220,12 +217,6 @@ export interface QuestDetailsDto {
   lastCompletedAt: IsoDateTimeUtc | null;
   statistics: QuestStatisticsDto | null;
   labels: QuestLabelDto[];
-
-  /**
-   * Only populated by GET /api/quests (the list), and scheduled for deletion with step 2 of the
-   * migration. Do not build on it.
-   */
-  legacyQuestType: LegacyQuestType | null;
 }
 
 // ───────────────────────── Create / update requests ───────────────────────
@@ -543,7 +534,7 @@ export const QUEST_ROUTES = {
   getById: (id: number) => `/api/quests/${id}`,
   delete: (id: number) => `/api/quests/${id}`,
 
-  /** Query: `unit` (PeriodUnit) or `legacyType` (LegacyQuestType). Both optional. */
+  /** Query: `unit` (PeriodUnit), optional. */
   list: '/api/quests',
 
   /** Today's list, with currentPeriod on every row. Also triggers the daily housekeeping pass. */

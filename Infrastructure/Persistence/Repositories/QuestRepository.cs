@@ -30,27 +30,12 @@ namespace Infrastructure.Persistence.Repositories
         public async Task<IEnumerable<Quest>> GetQuestsForDisplayAsync(
             int userProfileId,
             PeriodUnitEnum? unit,
-            QuestTypeEnum? legacyType,
             CancellationToken cancellationToken = default)
         {
             var query = _context.Quests.Where(q => q.UserProfileId == userProfileId);
 
             if (unit.HasValue)
                 query = query.Where(q => q.Schedule.Unit == unit.Value);
-
-            // The retired quest types, expressed against the schedule that replaced them. Weekly is the only
-            // interesting one: it split, so it has to gather both halves back together.
-            query = legacyType switch
-            {
-                QuestTypeEnum.OneTime => query.Where(q => q.Schedule.Unit == PeriodUnitEnum.None),
-                QuestTypeEnum.Daily => query.Where(q => q.Schedule.Unit == PeriodUnitEnum.Day && q.Schedule.Weekdays == null),
-                QuestTypeEnum.Weekly => query.Where(q =>
-                    q.Schedule.Unit == PeriodUnitEnum.Week ||
-                    (q.Schedule.Unit == PeriodUnitEnum.Day && q.Schedule.Weekdays != null)),
-                QuestTypeEnum.Monthly => query.Where(q => q.Schedule.Unit == PeriodUnitEnum.Month),
-                QuestTypeEnum.Seasonal => query.Where(q => q.Schedule.Unit == PeriodUnitEnum.Year),
-                _ => query
-            };
 
             return await WithDisplayIncludes(query)
                 .AsNoTracking()
