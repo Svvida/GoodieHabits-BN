@@ -48,16 +48,17 @@ The solution (`GoodieHabits.sln`) is a blend of **Clean/Onion Architecture** (co
 
 - **Runtime:** .NET 8 (all projects `net8.0`), C# with `Nullable` and `ImplicitUsings` enabled. Namespaces are block-scoped; primary constructors are used widely.
 - **Web:** ASP.NET Core (controllers), Swashbuckle/Swagger, SignalR.
-- **Mediation / CQRS:** MediatR 13.
+- **Mediation / CQRS:** MediatR 14.
 - **Validation:** FluentValidation 12 (via a MediatR pipeline behavior).
-- **Mapping:** Mapster 7 (`IMapper` = `MapsterMapper.ServiceMapper`). *Not* AutoMapper.
+- **Mapping:** Mapster 7 (`IMapper` = `MapsterMapper.ServiceMapper`). *Not* AutoMapper. ⚠️ Held at 7.4.0 on purpose: 10.0.13 runs a custom `.Map(...)` expression several times when the destination is a record.
 - **Persistence:** EF Core 9, SQL Server provider. Repository + Unit of Work over `DbContext`.
 - **Time:** NodaTime (`IClock` / `SystemClock`) — prefer this over `DateTime.Now`.
 - **Auth:** JWT bearer (`Microsoft.AspNetCore.Authentication.JwtBearer`), ASP.NET Core Identity `PasswordHasher<Account>`.
 - **External services:** Cloudinary (avatars/images), MailKit (email, e.g. password reset), SignalR (real-time push).
-- **Logging:** Serilog.
-- **Images:** SixLabors.ImageSharp (upload validation).
-- **Tests:** xUnit, Moq, FluentAssertions, EF Core InMemory.
+- **Logging:** Serilog (`Serilog.AspNetCore`), configured from the `Serilog` section of the active environment's settings. `appsettings.json` adds a daily rolling file sink (`logs/api-*.log`, 31 files, 10 MB each); its `WriteTo` entry is keyed by name so an environment file's `WriteTo` array adds sinks instead of replacing it.
+- **Images:** upload validation reads only the JPEG/PNG/WEBP header (`Application/Common/Images/ImageHeaderReader.cs`); Cloudinary does the decoding. No imaging library.
+- **Tests:** xUnit, Moq, FluentAssertions (8.x is free for non-commercial use only), EF Core InMemory.
+- **Packages:** `packages.lock.json` per project (`Directory.Build.props`) — commit it with any package change. Take new releases after they have been out about 30 days; security patches are the exception.
 
 ---
 

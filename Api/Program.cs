@@ -48,17 +48,7 @@ namespace Api
     {
         public static async Task Main(string[] args)
         {
-            // Configure Logger
-            ConfigureLogger();
-            Log.Information("Starting application");
-
             var builder = WebApplication.CreateBuilder(args);
-
-            Log.Information("Active Environment: {Environment}", builder.Environment.EnvironmentName);
-            //Log.Information("Using Connection String: {ConnectionString}", builder.Configuration.GetConnectionString("DefaultConnection"));
-
-            // Configure Host
-            ConfigureHost(builder);
 
             // Load configuration for the current environment
             builder.Configuration
@@ -67,32 +57,37 @@ namespace Api
                 .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: true)
                 .AddEnvironmentVariables();
 
-            // Configure Services
-            ConfigureServices(builder);
-
-            // Build Application
-            var app = builder.Build();
-
-            // Configure Middleware
-            ConfigureMiddleware(app);
-
-            await app.RunAsync();
-        }
-
-        private static void ConfigureLogger()
-        {
+            // Built from the loaded configuration, so each environment gets its own Serilog settings
             Log.Logger = new LoggerConfiguration()
-                .ReadFrom.Configuration(new ConfigurationBuilder()
-                    .SetBasePath(Directory.GetCurrentDirectory())
-                    .AddJsonFile("appsettings.Development.json", optional: true, reloadOnChange: true)
-                    .Build())
+                .ReadFrom.Configuration(builder.Configuration)
                 .CreateLogger();
-        }
-
-        private static void ConfigureHost(WebApplicationBuilder builder)
-        {
-            // Use Serilog as the logging provider
             builder.Host.UseSerilog();
+
+            try
+            {
+                Log.Information("Starting application in {Environment}", builder.Environment.EnvironmentName);
+
+                // Configure Services
+                ConfigureServices(builder);
+
+                // Build Application
+                var app = builder.Build();
+
+                // Configure Middleware
+                ConfigureMiddleware(app);
+
+                await app.RunAsync();
+            }
+            catch (Exception ex) when (ex is not HostAbortedException)
+            {
+                // Without this a startup crash never reaches the log file
+                Log.Fatal(ex, "Application terminated unexpectedly");
+                throw;
+            }
+            finally
+            {
+                await Log.CloseAndFlushAsync();
+            }
         }
 
         private static void ConfigureServices(WebApplicationBuilder builder)
@@ -182,8 +177,6 @@ namespace Api
                         Array.Empty<string>()
                     }
                 });
-
-                options.EnableAnnotations();
             });
 
             // Register Repositories

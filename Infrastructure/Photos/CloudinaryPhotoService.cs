@@ -1,11 +1,14 @@
-﻿using Application.Common.Interfaces;
+﻿using System.Net;
+using Application.Common.Interfaces;
 using CloudinaryDotNet;
 using CloudinaryDotNet.Actions;
+using Domain.Exceptions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Infrastructure.Photos
 {
-    public class CloudinaryPhotoService(Cloudinary cloudinary, IOptions<CloudinarySettings> settings) : IPhotoService
+    public class CloudinaryPhotoService(Cloudinary cloudinary, IOptions<CloudinarySettings> settings, ILogger<CloudinaryPhotoService> logger) : IPhotoService
     {
         private readonly CloudinarySettings _settings = settings.Value;
         public async Task<string> UploadPhotoAsync(Stream fileStream, string fileName, int userProfileId)
@@ -25,6 +28,16 @@ namespace Infrastructure.Photos
             };
 
             var uploadResult = await cloudinary.UploadAsync(uploadParams).ConfigureAwait(false);
+
+            // Failures come back on the result rather than as exceptions, with no public ID to store
+            if (uploadResult.Error is not null)
+            {
+                logger.LogWarning("Cloudinary upload failed with {StatusCode}: {Error}", uploadResult.StatusCode, uploadResult.Error.Message);
+
+                throw uploadResult.StatusCode == HttpStatusCode.BadRequest
+                    ? new InvalidArgumentException("The image could not be processed.")
+                    : new AppException("Image upload failed. Please try again later.", (int)HttpStatusCode.BadGateway);
+            }
 
             return uploadResult.PublicId;
         }

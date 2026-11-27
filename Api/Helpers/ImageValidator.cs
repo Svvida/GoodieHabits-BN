@@ -1,5 +1,5 @@
-﻿using Domain.Enums;
-using SixLabors.ImageSharp;
+﻿using Application.Common.Images;
+using Domain.Enums;
 
 namespace Api.Helpers
 {
@@ -16,26 +16,20 @@ namespace Api.Helpers
             if (file.Length > MaxFileSize)
                 return ImageValidationResult.IsTooLarge;
 
-            try
+            var data = new byte[file.Length];
+            using (var stream = file.OpenReadStream())
             {
-                using var image = Image.Load(file.OpenReadStream());
-
-                if (image.Width > MaxDimension || image.Height > MaxDimension)
-                    return ImageValidationResult.InvalidDimensions;
-
-                if (image.Metadata.DecodedImageFormat?.Name is not ("JPEG" or "PNG" or "WEBP"))
-                    return ImageValidationResult.UnsupportedFormat;
-
-                return ImageValidationResult.Valid;
+                stream.ReadExactly(data);
             }
-            catch (UnknownImageFormatException)
-            {
+
+            // Only JPEG, PNG and WEBP are recognised
+            if (!ImageHeaderReader.TryRead(data, out var header))
                 return ImageValidationResult.UnsupportedFormat;
-            }
-            finally
-            {
-                file.OpenReadStream().Position = 0; // Reset stream position after reading
-            }
+
+            if (header.Width > MaxDimension || header.Height > MaxDimension)
+                return ImageValidationResult.InvalidDimensions;
+
+            return ImageValidationResult.Valid;
         }
     }
 }

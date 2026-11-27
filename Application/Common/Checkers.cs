@@ -42,23 +42,6 @@ namespace Application.Common
             sanitizer.AllowedTags.UnionWith(allowedTags);
             sanitizer.AllowedAttributes.UnionWith(allowedAttributes);
 
-            // Event to ensure input checkboxes are inside labels
-            sanitizer.RemovingTag += (sender, args) =>
-            {
-                if (args.Tag.TagName == "input" && (args.Tag.Parent == null || args.Tag.Parent.NodeName != "label"))
-                    args.Cancel = true; // Remove <input> if not inside <label>
-            };
-
-            // Prevent JavaScript-based XSS in href attributes
-            sanitizer.RemovingAttribute += (sender, args) =>
-            {
-                if (args.Tag.TagName == "a" && args.Attribute.Name == "href" &&
-                    args.Attribute.Value.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase))
-                {
-                    args.Cancel = true;
-                }
-            };
-
             // Sanitize input and compare. If sanitized version differs from original, it means input contained unsafe tags
             return sanitizer.Sanitize(input) == input;
         }
