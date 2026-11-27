@@ -3,7 +3,7 @@
 Guidance for AI agents (and humans) working in this repository. **Read [`ARCHITECTURE.md`](./ARCHITECTURE.md) first** — it is the full knowledge base (layers, patterns, file map, how to add a feature). This file is the short list of hard rules.
 
 ## What this is
-Backend REST API (.NET 8, ASP.NET Core) for a gamified habit/quest-tracking mobile app. Clean/Onion + Vertical Slice architecture. Projects: **Domain → Application → Infrastructure → Api** (+ `Application.Tests`).
+Backend REST API (.NET 10, ASP.NET Core) for a gamified habit/quest-tracking mobile app. Clean/Onion + Vertical Slice architecture. Projects: **Domain → Application → Infrastructure → Api** (+ `Application.Tests`).
 
 ## Golden rules
 - **Dependencies point inward.** Domain depends on nothing (except NodaTime); Application depends on Domain; Infrastructure/Api implement inward-defined interfaces. Never make Domain or Application reference Infrastructure — define an interface inward and wire it in `Api/Program.cs`.

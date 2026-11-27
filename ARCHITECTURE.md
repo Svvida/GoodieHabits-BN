@@ -46,12 +46,12 @@ The solution (`GoodieHabits.sln`) is a blend of **Clean/Onion Architecture** (co
 
 ## 3. Tech stack
 
-- **Runtime:** .NET 8 (all projects `net8.0`), C# with `Nullable` and `ImplicitUsings` enabled. Namespaces are block-scoped; primary constructors are used widely.
+- **Runtime:** .NET 10 (all projects `net10.0`), C# with `Nullable` and `ImplicitUsings` enabled. Namespaces are block-scoped; primary constructors are used widely.
 - **Web:** ASP.NET Core (controllers), Swashbuckle/Swagger, SignalR.
 - **Mediation / CQRS:** MediatR 14.
 - **Validation:** FluentValidation 12 (via a MediatR pipeline behavior).
 - **Mapping:** Mapster 7 (`IMapper` = `MapsterMapper.ServiceMapper`). *Not* AutoMapper. ⚠️ Held at 7.4.0 on purpose: 10.0.13 runs a custom `.Map(...)` expression several times when the destination is a record.
-- **Persistence:** EF Core 9, SQL Server provider. Repository + Unit of Work over `DbContext`.
+- **Persistence:** EF Core 10, SQL Server provider. Repository + Unit of Work over `DbContext`.
 - **Time:** NodaTime (`IClock` / `SystemClock`) — prefer this over `DateTime.Now`.
 - **Auth:** JWT bearer (`Microsoft.AspNetCore.Authentication.JwtBearer`), ASP.NET Core Identity `PasswordHasher<Account>`.
 - **External services:** Cloudinary (avatars/images), MailKit (email, e.g. password reset), SignalR (real-time push).
