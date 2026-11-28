@@ -23,6 +23,10 @@ namespace Application.Accounts.Commands.DeleteAccount
                 await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            // Finance/workouts/supplements reach UserProfile through NoAction FKs, so the Account → UserProfile
+            // cascade can't delete them and would fail on the FK instead - they are bulk-deleted explicitly first.
+            await unitOfWork.UserProfiles.DeleteModuleDataAsync(request.UserProfileId, cancellationToken).ConfigureAwait(false);
+
             unitOfWork.Accounts.Remove(account);
 
             await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

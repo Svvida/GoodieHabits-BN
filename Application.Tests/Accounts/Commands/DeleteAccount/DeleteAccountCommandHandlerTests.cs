@@ -162,5 +162,29 @@ namespace Application.Tests.Accounts.Commands.DeleteAccount
             var deletedAccount = await _unitOfWork.Accounts.GetByIdAsync(accountId, CancellationToken.None);
             deletedAccount.Should().BeNull();
         }
+
+        [Fact]
+        public async Task Handle_UserWithModuleData_RemovesItAndLeavesOtherUsersAlone()
+        {
+            var password = "CorrectPassword1";
+            var account = await AddAccountAsync("test@example.com", "hash", "testnick");
+            var other = await AddAccountAsync("other@example.com", "hash", "othernick");
+            await AddModuleOwnedDataAsync(account.Profile.Id, 9001);
+            await AddModuleOwnedDataAsync(other.Profile.Id, 9002);
+
+            _passwordHasherMock.Setup(ph => ph.VerifyHashedPassword(account, "hash", password))
+                               .Returns(PasswordVerificationResult.Success);
+
+            await _handler.Handle(new DeleteAccountCommand(password, password, account.Id, account.Profile.Id), CancellationToken.None);
+
+            var deletedId = account.Profile.Id;
+            (await _context.FinanceCategories.AnyAsync(c => c.UserProfileId == deletedId)).Should().BeFalse();
+            (await _context.Exercises.AnyAsync(e => e.UserProfileId == deletedId)).Should().BeFalse();
+            (await _context.WorkoutRoutines.AnyAsync(r => r.UserProfileId == deletedId)).Should().BeFalse();
+            (await _context.Supplements.AnyAsync(s => s.UserProfileId == deletedId)).Should().BeFalse();
+
+            (await _context.FinanceCategories.CountAsync(c => c.UserProfileId == other.Profile.Id)).Should().Be(1);
+            (await _context.WorkoutRoutines.CountAsync(r => r.UserProfileId == other.Profile.Id)).Should().Be(1);
+        }
     }
 }

@@ -110,6 +110,26 @@ namespace Application.Tests
             return account;
         }
 
+        /// <summary>
+        /// One row in each finance/workouts/supplements table reached through a NoAction FK to the profile — the
+        /// data account deletion and wipeout must remove explicitly. Explicit ids keep clear of seeded rows.
+        /// </summary>
+        protected async Task AddModuleOwnedDataAsync(int userProfileId, int idSeed)
+        {
+            var category = FinanceCategory.CreateMain(userProfileId, "Food", FinanceTransactionTypeEnum.Expense);
+            category.Id = idSeed;
+            var exercise = Exercise.Create(userProfileId, "Curl", ExerciseMetricEnum.Reps);
+            exercise.Id = idSeed;
+            var supplement = Supplement.Create(userProfileId, "Creatine", SupplementUnitEnum.Piece);
+            supplement.Id = idSeed;
+
+            _context.FinanceCategories.Add(category);
+            _context.Exercises.Add(exercise);
+            _context.WorkoutRoutines.Add(WorkoutRoutine.Create(userProfileId, "Push A"));
+            _context.Supplements.Add(supplement);
+            await _context.SaveChangesAsync();
+        }
+
         protected async Task<QuestLabel> AddQuestLabelAsync(int userProfileId, string value, string backgroundColor)
         {
             var label = QuestLabel.Create(userProfileId, value, backgroundColor);

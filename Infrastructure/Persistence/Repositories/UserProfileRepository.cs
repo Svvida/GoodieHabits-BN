@@ -54,11 +54,49 @@ namespace Infrastructure.Persistence.Repositories
                 .Include(u => u.FriendshipsAsUser2)
                 .Include(u => u.InventoryItems)
                 .Include(u => u.ActiveUserEffects)
-                .Include(u => u.FinanceCategories)
-                .Include(u => u.FinanceTransactions)
-                .Include(u => u.Budgets)
                 .FirstOrDefaultAsync(u => u.Id == userProfileId, cancellationToken)
                 .ConfigureAwait(false);
+        }
+
+        public async Task DeleteModuleDataAsync(int userProfileId, CancellationToken cancellationToken = default)
+        {
+            // Order matters: every statement runs before anything that its rows reference.
+
+            // Supplements: intakes reference supplements and schedule slots (Restrict); slots cascade from supplements.
+            await DeleteStageAsync(_context.SupplementIntakes.Where(i => i.UserProfileId == userProfileId), cancellationToken).ConfigureAwait(false);
+            await DeleteStageAsync(_context.Supplements.Where(s => s.UserProfileId == userProfileId), cancellationToken).ConfigureAwait(false);
+
+            // Workouts: session/routine exercises cascade from their parents and Restrict on Exercise, so the
+            // user's custom exercises go last. System exercises (UserProfileId null) are never touched.
+            await DeleteStageAsync(_context.WorkoutSessions.Where(s => s.UserProfileId == userProfileId), cancellationToken).ConfigureAwait(false);
+            await DeleteStageAsync(_context.WorkoutRoutines.Where(r => r.UserProfileId == userProfileId), cancellationToken).ConfigureAwait(false);
+            await DeleteStageAsync(_context.Exercises.Where(e => e.UserProfileId == userProfileId), cancellationToken).ConfigureAwait(false);
+
+            // Finance: corrections before the transactions they correct, transactions before the recurring
+            // templates and categories they reference, subcategories before their main categories.
+            await DeleteStageAsync(_context.FinanceTransactions.Where(t => t.UserProfileId == userProfileId && t.CorrectsTransactionId != null), cancellationToken).ConfigureAwait(false);
+            await DeleteStageAsync(_context.FinanceTransactions.Where(t => t.UserProfileId == userProfileId), cancellationToken).ConfigureAwait(false);
+            await DeleteStageAsync(_context.RecurringTransactions.Where(r => r.UserProfileId == userProfileId), cancellationToken).ConfigureAwait(false);
+            await DeleteStageAsync(_context.Budgets.Where(b => b.UserProfileId == userProfileId), cancellationToken).ConfigureAwait(false);
+            await DeleteStageAsync(_context.FinanceCategories.Where(c => c.UserProfileId == userProfileId && c.ParentCategoryId != null), cancellationToken).ConfigureAwait(false);
+            await DeleteStageAsync(_context.FinanceCategories.Where(c => c.UserProfileId == userProfileId), cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// One stage of <see cref="DeleteModuleDataAsync"/>: load, remove, save. A save per stage is what makes
+        /// the ordering hold on the database — within a single save EF only orders rows it is tracking, and the
+        /// cascaded children here (session exercises, sets, slots) are not. Staged tracked deletes rather than
+        /// <c>ExecuteDelete</c> because the latter does not run on the InMemory provider the handler tests use;
+        /// at this app's data volumes the difference is irrelevant.
+        /// </summary>
+        private async Task DeleteStageAsync<T>(IQueryable<T> rows, CancellationToken cancellationToken) where T : class
+        {
+            var loaded = await rows.ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (loaded.Count == 0)
+                return;
+
+            _context.RemoveRange(loaded);
+            await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
         public async Task<IEnumerable<UserProfile>> GetProfilesWithGoalsToExpireAsync(DateTime nowUtc, CancellationToken cancellationToken = default)

@@ -11,6 +11,20 @@ namespace Domain.Interfaces.Repositories
         Task<UserProfile?> GetUserProfileWithGoalsAsync(int userProfileId, CancellationToken cancellationToken = default);
         Task<IEnumerable<UserProfile>> GetTenProfilesWithMostXpAsync(CancellationToken cancellationToken = default);
         Task<UserProfile?> GetUserProfileToWipeoutDataAsync(int userProfileId, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Deletes every row the finance, workouts and supplements modules own for this profile.
+        /// <para>
+        /// Those tables reach <c>UserProfiles</c> through <c>NoAction</c>/<c>Restrict</c> foreign keys (to avoid
+        /// multiple cascade paths), so neither clearing a navigation collection nor deleting the profile removes
+        /// them — deleting the account would fail on the FK, and a wipeout would leave them behind. Both
+        /// <c>WipeoutData</c> and <c>DeleteAccount</c> call this first.
+        /// </para>
+        /// ⚠️ Saves as it goes (one table per stage, in FK-safe order) rather than waiting for the caller's
+        /// <c>SaveChangesAsync</c> — so anything else pending in the unit of work is flushed with the first stage.
+        /// It is idempotent: if a later step fails, retrying the whole operation finishes the job.
+        /// </summary>
+        Task DeleteModuleDataAsync(int userProfileId, CancellationToken cancellationToken = default);
         Task<IEnumerable<UserProfile>> GetProfilesWithGoalsToExpireAsync(DateTime nowUtc, CancellationToken cancellationToken = default);
         /// <summary>
         /// Just the timezone and the maintenance watermark, so the common case — the pass has already run

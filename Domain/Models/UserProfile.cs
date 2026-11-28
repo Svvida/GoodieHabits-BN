@@ -139,10 +139,8 @@ namespace Domain.Models
             FriendshipsAsUser2.Clear();
             InventoryItems.Clear();
             ActiveUserEffects.Clear();
-            FinanceCategories.Clear();
-            FinanceTransactions.Clear();
-            Budgets.Clear();
-            RecurringTransactions.Clear();
+            // Finance, workouts and supplements are not cleared here: their FKs are NoAction, so the handler
+            // bulk-deletes them via IUserProfileRepository.DeleteModuleDataAsync before calling this.
         }
 
         public void UpdateCurrency(string currency)
