@@ -40,13 +40,28 @@ namespace Infrastructure.Persistence.Repositories
         }
 
         public async Task<List<NotebookSummary>> GetSummariesAsync(
-            int userProfileId, bool archived, int previewEntryCount, CancellationToken cancellationToken = default)
+            int userProfileId,
+            bool? archived,
+            IReadOnlyCollection<string> searchTerms,
+            int previewEntryCount,
+            CancellationToken cancellationToken = default)
         {
+            var query = _context.Notebooks
+                .AsNoTracking()
+                .Where(n => n.UserProfileId == userProfileId);
+
+            if (archived is { } isArchived)
+                query = query.Where(n => n.IsArchived == isArchived);
+
+            // Every term must match somewhere in the notebook — "pościel 30" finds the wash catalog even though
+            // the words sit in the title and in an entry. LIKE over SearchText, never the JSON body (which would
+            // match key names). The column collation decides case/accent sensitivity; EF escapes LIKE wildcards.
+            foreach (var term in searchTerms)
+                query = query.Where(n => n.Title.Contains(term) || n.Entries.Any(e => e.SearchText.Contains(term)));
+
             // One query: counts are aggregates and the preview is a per-notebook TOP n, so only those n bodies
             // leave the database — never the whole notebook.
-            return await _context.Notebooks
-                .AsNoTracking()
-                .Where(n => n.UserProfileId == userProfileId && n.IsArchived == archived)
+            return await query
                 .OrderByDescending(n => n.IsPinned)
                 .ThenBy(n => n.Position)
                 .ThenBy(n => n.Id)

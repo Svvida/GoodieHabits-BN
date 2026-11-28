@@ -1,8 +1,8 @@
 # Notebooks module — build plan
 
-> **Status: phases 1–2 done (2026-11-28), branch `notebooks-module` — domain, persistence, migration
-> `AddNotebooksModule` (applied to production 2026-11-28), and the API (`NotebooksController`, every §4 endpoint
-> except search). Next: phase 3 — start at §8.** This is the phase-by-phase build
+> **Status: phases 1–3 done (2026-11-28), branch `notebooks-module` — domain, persistence, migration
+> `AddNotebooksModule` (applied to production 2026-11-28), the API (`NotebooksController`) and search, all
+> verified live. Next: phase 4, docs & FE handoff. Start at §8.** This is the phase-by-phase build
 > checklist plus the decisions taken up front and *why*. When the module ships, fold the durable parts into
 > `docs/notebooks-module.md` (the reference) + `ARCHITECTURE.md` §15 and delete this file — exactly what was
 > done with `FINANCE_MODULE_PLAN.md` and `docs/workouts-module-plan.md`.
@@ -275,7 +275,7 @@ client-side, widget refresh).
 
 ---
 
-## 8. Handoff — where phase 3 starts
+## 8. Handoff — where phase 4 starts
 
 **Branching.** Work stays on `notebooks-module` (cut from `finance-module`). It is merged into
 `finance-module` only **after the FE handoff (phase 4)** — the owner's call, 2026-11-28. Don't merge or push
@@ -323,12 +323,35 @@ without asking.
 one statement, counts as correlated subqueries, preview as `ROW_NUMBER() OVER (PARTITION BY NotebookId ORDER BY
 Position) <= 5`, so only five bodies per card are read.
 
-**Phase 3 (search) recipe.** Add `search` to `GetNotebooksQuery` / `GET api/notebooks?search=`, a
-`LIKE '%term%'` (EF `Contains`) over `Notebook.Title` and any entry's `SearchText`, inside `GetSummariesAsync`
-(or a sibling method) so it keeps the same preview shape. Decide whether search spans archived notebooks
-(Keep's does) — probably `archived` is ignored when `search` is set. Validator: trim, max length (~100).
+**How phase 3 (search) was built** (for the FE doc in phase 4):
+- `GET api/notebooks?search=` takes the same cards, previews and ordering as the grid. The search is split on
+  whitespace into distinct words, and **every word must occur** in the notebook's title or in any of its entries'
+  `SearchText` (substring `LIKE`). So "pościel 30" finds the wash catalog. Parsing lives in `NotebookSearch`;
+  the filter is in `NotebookRepository.GetSummariesAsync`.
+- **Archive:** with `search` set and `archived` omitted, results span the archive too (Keep behaviour). Group
+  them by `isArchived`. An explicit `archived=` still filters. Without `search`, an omitted `archived` is the main
+  grid, same as before.
+- `GetNotebooksQueryValidator`: at most 100 characters and 10 words (each word is one more `EXISTS`).
+- **SQL Server behaviour, verified live:** case-insensitive, including Polish letters ("POŚCIEL" finds
+  "Pościel"). `%` and `_` are matched literally, because EF escapes the parameter. JSON key names and type
+  discriminators never match.
+- ⚠️ **Accent-sensitive:** "maka" does not find "mąka" (the column collation is `…CI_AS`). Left as is for v1:
+  phone keyboards type the diacritics. Fixing it later is additive, in one of two ways. Either fold the text into
+  `SearchText` (lower-case, strip diacritics with an explicit `ł→l` map; NFD doesn't cover `ł`, so a title column
+  or the title folded into each entry would be needed), or apply `EF.Functions.Collate(..., "…CI_AI")` in the
+  query. The latter doesn't run on InMemory, so it would need a provider branch.
+- InMemory's `Contains` is ordinal, so `NotebookSearchTests` match case exactly; case and accents are a
+  database property, covered by the live run.
+
+**Phase 4 (docs & handoff) recipe.** §5 lists the deliverables. All the FE-relevant decisions are in the
+two "How phase … was built/settled" lists above and in §2. Fold them into `docs/notebooks-module.md` and delete
+this file (the `docs/workouts-module.md` precedent). Regenerate `docs/swagger.json` from a running API.
+`docs/notebooks-api-schema.ts` should spell out the body union on `type`, and the Polish FE doc should cover
+the renderer rules: markdown without raw HTML, checked items sorted to the bottom, widget refresh after a tick.
 
 **Verified live** (2026-11-28, local run of this branch against production; nothing published):
+- *Search:* run with the `claude` account. Every case in the list above behaved as described, and the
+  test notebooks were deleted.
 - *The API:* run with the `claude` account. All three kinds, replace, tick, append, pin/archive, list previews,
   reorder and the 400/404 paths behaved as specified, and the test notebooks were deleted. It caught one wire blemish, now fixed:
   bodies repeated `"kind"` next to `"type"` (`[JsonIgnore]` on the abstract `Kind` isn't inherited by the

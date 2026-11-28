@@ -22,10 +22,19 @@ namespace Domain.Interfaces.Repositories
         Task<List<Notebook>> GetUserNotebooksAsync(int userProfileId, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// The grid: the user's archived or non-archived notebooks, pinned first, then by position, each with its
-        /// counts and its first <paramref name="previewEntryCount"/> entries. Read-only.
+        /// The grid: the user's notebooks, pinned first, then by position, each with its counts and its first
+        /// <paramref name="previewEntryCount"/> entries. Read-only.
         /// </summary>
+        /// <param name="archived">Only archived (true) or only non-archived (false) notebooks; null for both.</param>
+        /// <param name="searchTerms">
+        /// Each term must occur (as a substring, under the database collation) in the notebook's title or in any of
+        /// its entries' <c>SearchText</c>. Empty for no search.
+        /// </param>
         Task<List<NotebookSummary>> GetSummariesAsync(
-            int userProfileId, bool archived, int previewEntryCount, CancellationToken cancellationToken = default);
+            int userProfileId,
+            bool? archived,
+            IReadOnlyCollection<string> searchTerms,
+            int previewEntryCount,
+            CancellationToken cancellationToken = default);
     }
 }

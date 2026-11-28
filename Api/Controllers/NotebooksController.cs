@@ -26,12 +26,18 @@ namespace Api.Controllers
     [Route("api/notebooks")]
     public class NotebooksController(ISender sender) : ControllerBase
     {
-        /// <summary>The grid — pinned first, then manual order — with counts and a short preview per card.</summary>
+        /// <summary>
+        /// The grid — pinned first, then manual order — with counts and a short preview per card.
+        /// <para>
+        /// <c>search</c>: every word must appear in the notebook's title or in any of its entries. When searching,
+        /// an omitted <c>archived</c> covers the archive too; without a search it defaults to the main grid.
+        /// </para>
+        /// </summary>
         [HttpGet]
         public async Task<ActionResult<IEnumerable<NotebookSummaryDto>>> GetAsync(
-            [FromQuery] bool archived = false, CancellationToken cancellationToken = default)
+            [FromQuery] bool? archived = null, [FromQuery] string? search = null, CancellationToken cancellationToken = default)
         {
-            var query = new GetNotebooksQuery(User.GetCurrentUserProfileId(), archived);
+            var query = new GetNotebooksQuery(User.GetCurrentUserProfileId(), archived, search);
             return Ok(await sender.Send(query, cancellationToken).ConfigureAwait(false));
         }
 
