@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Text;
+using System.Text.Json.Serialization.Metadata;
 using Api.BackgroundTasks;
 using Api.Converters;
 using Api.Middlewares;
@@ -124,6 +125,14 @@ namespace Api
                     options.JsonSerializerOptions.Converters.Add(new JsonConverterForUtcDateTime());
                     options.JsonSerializerOptions.Converters.Add(new TimeOnlyJsonConverter());
                     options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+
+                    // Polymorphic bodies (notebook entries) carry a "type" discriminator. Without this, STJ only
+                    // finds it as the object's first key — a client's key order shouldn't decide whether a request parses.
+                    options.JsonSerializerOptions.AllowOutOfOrderMetadataProperties = true;
+                    // ...and a body without one is a 400, not a 500.
+                    options.JsonSerializerOptions.TypeInfoResolver =
+                        (options.JsonSerializerOptions.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver())
+                        .WithAddedModifier(Application.Common.Json.PolymorphicJsonModifiers.RequireDiscriminatorOnAbstractTypes);
                 });
 
             // Add Swagger for API Documentation

@@ -45,6 +45,7 @@ namespace Domain.ValueObjects
     /// <summary>Markdown text. ⚠️ The client renders it with raw HTML disabled — the server stores it verbatim.</summary>
     public sealed record RichTextBody(string Markdown) : NotebookEntryBody
     {
+        [JsonIgnore] // Not inherited from the base declaration — STJ reads attributes on the override.
         public override NotebookEntryKindEnum Kind => NotebookEntryKindEnum.RichText;
 
         public override NotebookEntryBody? Normalize()
@@ -61,6 +62,7 @@ namespace Domain.ValueObjects
     /// <summary>Optional extras on a checklist item ("2 kg", "the organic one"). A plain item has no body.</summary>
     public sealed record ChecklistItemBody(decimal? Quantity = null, string? Unit = null, string? Note = null) : NotebookEntryBody
     {
+        [JsonIgnore] // Not inherited from the base declaration — STJ reads attributes on the override.
         public override NotebookEntryKindEnum Kind => NotebookEntryKindEnum.ChecklistItem;
 
         public override NotebookEntryBody? Normalize()
@@ -87,6 +89,7 @@ namespace Domain.ValueObjects
     /// </summary>
     public sealed record CatalogItemBody(IReadOnlyList<CatalogField> Fields, string? Note = null) : NotebookEntryBody
     {
+        [JsonIgnore] // Not inherited from the base declaration — STJ reads attributes on the override.
         public override NotebookEntryKindEnum Kind => NotebookEntryKindEnum.CatalogItem;
 
         public override NotebookEntryBody? Normalize()

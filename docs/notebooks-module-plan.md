@@ -1,7 +1,8 @@
 # Notebooks module — build plan
 
-> **Status: phase 1 done (2026-11-28), branch `notebooks-module` — domain, persistence, entity-guard tests,
-> migration `AddNotebooksModule` (applied to production 2026-11-28). Next: phase 2 — start at §8.** This is the phase-by-phase build
+> **Status: phases 1–2 done (2026-11-28), branch `notebooks-module` — domain, persistence, migration
+> `AddNotebooksModule` (applied to production 2026-11-28), and the API (`NotebooksController`, every §4 endpoint
+> except search). Next: phase 3 — start at §8.** This is the phase-by-phase build
 > checklist plus the decisions taken up front and *why*. When the module ships, fold the durable parts into
 > `docs/notebooks-module.md` (the reference) + `ARCHITECTURE.md` §15 and delete this file — exactly what was
 > done with `FINANCE_MODULE_PLAN.md` and `docs/workouts-module-plan.md`.
@@ -274,49 +275,66 @@ client-side, widget refresh).
 
 ---
 
-## 8. Handoff — where phase 2 starts
+## 8. Handoff — where phase 3 starts
 
 **Branching.** Work stays on `notebooks-module` (cut from `finance-module`). It is merged into
 `finance-module` only **after the FE handoff (phase 4)** — the owner's call, 2026-11-28. Don't merge or push
 without asking.
 
-**What exists (phase 1).** `Domain/Models/Notebook.cs` (aggregate — `Create`, `Rename`, `SetColor`,
-`SetPinned`, `SetArchived`, `SetPosition`, `ReplaceEntries`, `AppendEntry`, `SetEntryChecked`),
-`Domain/Models/NotebookEntry.cs`, `Domain/ValueObjects/{NotebookEntryBody, NotebookEntryDraft, NotebookLimits,
-NotebookKindRules}.cs`, `INotebookRepository` (`GetOwnedByIdAsync`, `CountByUserAsync`) on `IUnitOfWork` as
-`Notebooks`, configs in `Infrastructure/Persistence/Configuration/Notebook*Configuration.cs`, tests in
-`Application.Tests/Notebooks/`. `UserProfile.Notebooks` exists; wipeout deletes notebooks through
-`IUserProfileRepository.DeleteModuleDataAsync`.
+**What exists.**
+- *Phase 1 (domain + persistence):* `Domain/Models/Notebook.cs` (aggregate — `Create`, `Rename`, `SetColor`,
+  `SetPinned`, `SetArchived`, `SetPosition`, `ReplaceEntries`, `AppendEntry`, `SetEntryChecked`),
+  `Domain/Models/NotebookEntry.cs`, `Domain/ValueObjects/{NotebookEntryBody, NotebookEntryDraft, NotebookLimits,
+  NotebookKindRules}.cs`, configs in `Infrastructure/Persistence/Configuration/Notebook*Configuration.cs`.
+  `UserProfile.Notebooks` exists; wipeout deletes notebooks through `IUserProfileRepository.DeleteModuleDataAsync`.
+- *Phase 2 (API, 2026-11-28):* `Api/Controllers/NotebooksController.cs` and the slice `Application/Notebooks/`
+  — `Commands/{CreateNotebook, UpdateNotebook, DeleteNotebook, SetNotebookPinned, SetNotebookArchived,
+  ReorderNotebooks, ReplaceNotebookEntries, AppendNotebookEntry, SetNotebookEntryChecked}`,
+  `Queries/{GetNotebooks, GetNotebookById}`, `Dtos/`, `Common/` (`NotebookEntryInputValidator`,
+  `NotebookEntryListRules`, `NotebookLoader`, `NotebookPreview`), `Mappings/NotebookMappingProfile.cs`.
+  `INotebookRepository` gained `GetUserNotebooksAsync` (tracked, no entries — create/reorder) and
+  `GetSummariesAsync` (the grid projection, returning `Domain/ValueObjects/NotebookSummary`).
+  `Application/Common/Json/PolymorphicJsonModifiers.cs` is wired into `Api/Program.cs`.
+- *Tests* in `Application.Tests/Notebooks/`: entity guards, persistence, command handlers, query handlers,
+  validators, and a JSON contract test for the wire format.
 
-**Phase 2 recipe.** Mirror `Application/Workouts/Routines/` (Commands/Queries folders, one validator per
-command, Mapster `IRegister` profile) and `Api/Controllers/WorkoutRoutinesController.cs` (thin controller).
-Slice root: `Application/Notebooks/`. Controller: `NotebooksController` at `api/notebooks`.
+**How phase 2 settled the open details** (for the FE doc in phase 4):
+- **Positions are never exposed.** No DTO carries one; array order is the order. Delete leaves a gap in the
+  stored positions, which is invisible and gets renumbered by the next create or reorder.
+- **`PUT /order` returns 204**, not a notebook — there's no single notebook to return, and the client already
+  holds the order it sent. `DELETE` is 204 too. Every other write returns the whole `NotebookDto`.
+- **Archiving keeps `IsPinned`** and the position. No Keep-style "archive unpins" coupling; the client can do
+  that if it wants.
+- **`POST /notebooks`**: `kind` defaults to `Note` when omitted. The command's validator checks the kind
+  pairing of the initial entries (it knows the kind); for replace/append the aggregate does it (400 either way).
+- **List previews** are the first 5 entries **by position**, checked items included — for a shopping list
+  the widget may show ticked items. The FE sorts checked to the bottom client-side (§5, phase 4). If the widget
+  needs "first 5 unchecked", that's a repository-query change, not a schema change.
+- **JSON:** `AllowOutOfOrderMetadataProperties = true` is set, so `"type"` can be anywhere in a body. A body
+  with a missing or unknown `"type"` is a **400** (model-binding error at `$.entries[i].body`). Without
+  `PolymorphicJsonModifiers`, a missing `"type"` made System.Text.Json throw `NotSupportedException` and
+  produced a 500.
+- `TrimmingJsonConverter` is unchanged — markdown still loses leading whitespace on input (accepted for v1).
+- Commands are built directly in the controller (no request→command Mapster profiles). That keeps the
+  polymorphic bodies away from Mapster on the way in. On the way out, `NotebookEntryBody → NotebookEntryBody`
+  is `MapWith(src => src)`, because the records are immutable and Mapster can't construct the abstract base.
 
-**Decisions already taken for phase 2** — don't re-open them:
-- The handler passes `nowUtc` from the injected `IClock` (`clock.GetCurrentInstant().ToDateTimeUtc()`) into
-  `ReplaceEntries` / `AppendEntry` / `SetEntryChecked`.
-- **Create:** reject with 409 (`ConflictException`) past `NotebookLimits.MaxNotebooksPerUser`. Put a new
-  notebook **at the top** (Keep behaviour): it gets `Position = 0` and the handler shifts the user's others by
-  +1, all in the same `SaveChangesAsync`. `POST` takes optional initial `entries` and applies them with
-  `ReplaceEntries`.
-- **Order** (`PUT /order`): the payload must list exactly the user's notebook ids (archived included), with
-  no duplicates, else 400; index becomes `Position`.
-- **List** (`GET`): `archived=false` by default; sorted pinned first, then `Position`. Each item carries
-  metadata, `entryCount`, `uncheckedCount` and a preview of the first **5** entries, with RichText markdown
-  cut to **300** chars. Add a repository method that loads exactly this; don't load every body.
-- **Every mutation returns the whole notebook DTO** (entries in position order) — the tick and append
-  included.
-- **Request bodies:** the body DTO is the domain `NotebookEntryBody` hierarchy itself (it's already
-  `[JsonPolymorphic]` with a `type` discriminator). ⚠️ System.Text.Json requires the `"type"` key **first** in
-  the object unless `AllowOutOfOrderMetadataProperties = true`. Either set that on the API's options in
-  `Api/Program.cs` (preferred — FE JSON key order shouldn't matter) or document the ordering in the FE schema.
-- ⚠️ **`Api/Converters/TrimmingJsonConverter` trims every incoming string**, so markdown loses leading
-  whitespace (an indented first line, a leading code block). Acceptable for v1; if it matters, exempt
-  `RichTextBody.Markdown` with a property-level `[JsonConverter]`. The entity already only `TrimEnd`s markdown.
-- Validators reuse `NotebookLimits` / `NotebookKindRules` for early 400s; the entity guards stay the
-  authority.
-- Ownership: `GetOwnedByIdAsync(id, userProfileId, …)` returning null → `NotFoundException` (404), never 403.
+**Verified beyond InMemory:** the grid projection's SQL Server translation (checked with `ToQueryString`):
+one statement, counts as correlated subqueries, preview as `ROW_NUMBER() OVER (PARTITION BY NotebookId ORDER BY
+Position) <= 5`, so only five bodies per card are read.
 
-**Unverified:** `DeleteModuleDataAsync`'s delete order was reasoned from the FK configuration — InMemory
-doesn't enforce FKs. Worth one real wipeout + account delete against production with the `claude` test
-account (ask the owner for its password first) before relying on it.
+**Phase 3 (search) recipe.** Add `search` to `GetNotebooksQuery` / `GET api/notebooks?search=`, a
+`LIKE '%term%'` (EF `Contains`) over `Notebook.Title` and any entry's `SearchText`, inside `GetSummariesAsync`
+(or a sibling method) so it keeps the same preview shape. Decide whether search spans archived notebooks
+(Keep's does) — probably `archived` is ignored when `search` is set. Validator: trim, max length (~100).
+
+**Verified live** (2026-11-28, local run of this branch against production; nothing published):
+- *The API:* run with the `claude` account. All three kinds, replace, tick, append, pin/archive, list previews,
+  reorder and the 400/404 paths behaved as specified, and the test notebooks were deleted. It caught one wire blemish, now fixed:
+  bodies repeated `"kind"` next to `"type"` (`[JsonIgnore]` on the abstract `Kind` isn't inherited by the
+  overrides).
+- *Wipeout and account deletion:* run on throwaway `claude-temp-*@example.com` accounts seeded in every module
+  (custom exercise, routine, logged session, supplement + slot + intakes incl. one linked to the session,
+  main + sub category, transaction + correction, recurring template, budget, notebooks with entries). Wipeout
+  emptied every module, left system exercises alone and kept the account usable. Deleting the reseeded account
+  succeeded. `DeleteModuleDataAsync`'s order holds against real SQL Server FKs. The temp accounts are gone.

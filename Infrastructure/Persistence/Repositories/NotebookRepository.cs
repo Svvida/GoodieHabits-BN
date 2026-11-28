@@ -1,5 +1,7 @@
+using Domain.Enums;
 using Domain.Interfaces.Repositories;
 using Domain.Models;
+using Domain.ValueObjects;
 using Infrastructure.Persistence.Repositories.Common;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,6 +27,41 @@ namespace Infrastructure.Persistence.Repositories
         {
             return await _context.Notebooks
                 .CountAsync(n => n.UserProfileId == userProfileId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        public async Task<List<Notebook>> GetUserNotebooksAsync(int userProfileId, CancellationToken cancellationToken = default)
+        {
+            return await _context.Notebooks
+                .Where(n => n.UserProfileId == userProfileId)
+                .OrderBy(n => n.Position)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        public async Task<List<NotebookSummary>> GetSummariesAsync(
+            int userProfileId, bool archived, int previewEntryCount, CancellationToken cancellationToken = default)
+        {
+            // One query: counts are aggregates and the preview is a per-notebook TOP n, so only those n bodies
+            // leave the database — never the whole notebook.
+            return await _context.Notebooks
+                .AsNoTracking()
+                .Where(n => n.UserProfileId == userProfileId && n.IsArchived == archived)
+                .OrderByDescending(n => n.IsPinned)
+                .ThenBy(n => n.Position)
+                .ThenBy(n => n.Id)
+                .Select(n => new NotebookSummary(
+                    n.Id,
+                    n.Title,
+                    n.Kind,
+                    n.ColorHex,
+                    n.IsPinned,
+                    n.IsArchived,
+                    n.Position,
+                    n.Entries.Count(),
+                    n.Entries.Count(e => e.Kind == NotebookEntryKindEnum.ChecklistItem && !e.IsChecked),
+                    n.Entries.OrderBy(e => e.Position).Take(previewEntryCount).ToList()))
+                .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
         }
     }
