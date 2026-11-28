@@ -111,7 +111,7 @@ namespace Application.Tests
         }
 
         /// <summary>
-        /// One row in each finance/workouts/supplements table reached through a NoAction FK to the profile — the
+        /// One row in each finance/workouts/supplements/notebooks table reached through a NoAction FK to the profile — the
         /// data account deletion and wipeout must remove explicitly. Explicit ids keep clear of seeded rows.
         /// </summary>
         protected async Task AddModuleOwnedDataAsync(int userProfileId, int idSeed)
@@ -127,6 +127,7 @@ namespace Application.Tests
             _context.Exercises.Add(exercise);
             _context.WorkoutRoutines.Add(WorkoutRoutine.Create(userProfileId, "Push A"));
             _context.Supplements.Add(supplement);
+            _context.Notebooks.Add(Notebook.Create(userProfileId, "Zakupy", NotebookKindEnum.Checklist));
             await _context.SaveChangesAsync();
         }
 

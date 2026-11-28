@@ -1,9 +1,16 @@
 # Notebooks module — build plan
 
-> **Status: planning (2026-10-03). Nothing is built yet.** This is the phase-by-phase build checklist plus
-> the decisions taken up front and *why*. When the module ships, fold the durable parts into
+> **Status: phase 1 done (2026-11-28), branch `notebooks-module` — domain, persistence, migration
+> `AddNotebooksModule` (generated, not yet applied to production), entity-guard tests. Next: phase 2.** This is the phase-by-phase build
+> checklist plus the decisions taken up front and *why*. When the module ships, fold the durable parts into
 > `docs/notebooks-module.md` (the reference) + `ARCHITECTURE.md` §15 and delete this file — exactly what was
 > done with `FINANCE_MODULE_PLAN.md` and `docs/workouts-module-plan.md`.
+>
+> **Revised 2026-11-28.** The first draft (2026-10-03) designed for multi-device offline sync: tombstones,
+> `rowversion` cursors, client-generated ids, a delta feed, a `Freeform` kind. The owner's sizing — **two
+> users, one phone each, goal: replace Google Keep** — makes almost all of that cost without benefit, and
+> none of it is the kind of decision that can't be added later (§2, "What was cut and why it's safe"). This
+> version is the good-enough design for the actual product.
 
 A new feature domain keyed on **`UserProfileId`** (not the auth `Account`), following every convention in
 [`ARCHITECTURE.md`](../ARCHITECTURE.md). The [finance module](./finance-module.md) is the reference
@@ -14,269 +21,199 @@ where a decision below mirrors one of theirs, the reason is cited rather than re
 
 ## 1. Scope
 
+**The product bar:** the app can replace Google Keep — notes and lists managed in the app, plus a phone
+widget — for two users. Everything below is measured against that and nothing else.
+
 | Domain | What it owns |
 |---|---|
-| **`Notebooks`** | User-defined structured content: checklists, prose notes, and field-style item catalogs. A notebook is a titled container; its content is an ordered, optionally nested tree of entries, each with a typed body the client renders. |
+| **`Notebooks`** | Titled containers of ordered entries: prose notes, checklists, and field-style item catalogs. Pin, archive, colour, manual order, search. |
 
-**What it is for**, in the owner's words: a notebook that records *how to wash a bedsheet* (an item catalog
-with fields, rendered as cards); a plain *list of things to buy* (a checklist with nesting); a *quick note
-shown as a phone widget*; and general notes. One module, one storage shape, four renderers.
+The three use cases, in the owner's words: a *list of things to buy* (checklist, with indented sub-items);
+a *quick note shown as a phone widget*; and *how to wash a bedsheet* (an item catalog with fields —
+*Temperature / 30 °C*, *Cycle / delicate* — rendered as cards). One module, one storage shape, three renderers.
 
-**What it is deliberately not:** a recurrence engine. "Wash the bedsheets every two weeks" is a `Quest` —
-`QuestSchedule` + `QuestPeriodCalculator` already model it correctly. A notebook holds the *reference
-information*; a quest holds the *cadence*. Duplicating recurrence here would give the product two calendars
-that drift apart, which is the exact failure ARCHITECTURE §6 describes from the old quest model.
-**Link, don't duplicate** — same posture as "Finance stays independent of Quests".
-
-### Owner decisions locked at kickoff (2026-10-03)
-
-| Question | Decision |
-|---|---|
-| Document database (Mongo/Cosmos) for the flexible content? | **No.** Relational spine + a JSON body column in the SQL Server database already in use. See §2. |
-| How closed is the set of kinds? | **Typed kinds + a `Freeform` escape hatch.** Enum kinds with validated polymorphic bodies (the `ShopItemPayload` pattern), plus one kind whose body the server only size- and well-formedness-checks, so the FE can prototype a renderer with zero backend work. A kind graduates to typed-and-validated once it proves out. |
-| Which kinds ship in v1? | **`Checklist`, `Note`, `Catalog`.** `Journal` is a reserved enum slot, unused — the `FinanceTransactionTypeEnum.Transfer` convention. |
-| Offline sync | **Sync columns day one, delta feed later.** `DeletedAt`, `RowVersion` and `ClientId` land in the first migration and go unused until phase 5. Tombstones are the one thing that genuinely cannot be retrofitted. |
-| Cross-module integrations | **Design for two, build in phase 6:** `Quest` ↔ `Notebook` link, and shopping entry → `FinanceTransaction` draft. Attachments and sharing are deferred (§7). |
+**What it is deliberately not:** a recurrence engine. "Wash the bedsheets every two weeks" is a `Quest`. A
+notebook holds the *reference information*; a quest holds the *cadence*. **Link, don't duplicate** — same
+posture as "Finance stays independent of Quests". (The link itself is deferred, §7.)
 
 ---
 
-## 2. Decisions (locked before writing code)
+## 2. Decisions
 
-### Storage: relational spine + JSON body, no second database
+### Storage: relational rows + a JSON body column, in the existing SQL Server
 
-The content is schemaless; the *queries over it* are not. Those are two different requirements and only the
-first one wants a document store.
-
-**This repository already ships the pattern.** `Domain/ValueObjects/ShopItemPayload.cs` is a
-`[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]` hierarchy with six derived types, persisted into
-`nvarchar(max)` by a `HasConversion` in `ShopItemConfiguration.cs:62` and discriminated client-side by the
-`type` key. `ActiveUserEffectConfiguration.cs:36` does the same with `ActiveEffectValues`. The notebook module
-is that pattern promoted from one payload field to a first-class feature.
-
-**Why a second store was rejected** — the cost lands on the three things this architecture is built around:
-
-- **`IUnitOfWork` atomicity.** The golden rule is one `SaveChangesAsync` per unit of work. There is no
-  distributed transaction across SQL Server and a document store, so the moment a handler ticks an entry
-  *and* drafts a `FinanceTransaction` (phase 6), or awards XP, it becomes a two-phase write with no rollback.
-  Both planned integrations would have to be designed around that.
-- **Ownership integrity and wipeout.** `WipeoutDataCommandHandler` already carries a comment about
-  `DeleteBehavior.NoAction` and multiple cascade paths — deletion is *already* the fiddly part here. A second
-  store means user data that no FK protects and no `SaveChangesAsync` cleans up, i.e. a manual, forgettable
-  step in the one operation that must never be forgotten.
-- **The hosting.** Production is shared MSSQL (`databaseasp.net`) behind a shared IIS app pool that dies after
-  15 idle minutes — which is why there is no scheduler (ARCHITECTURE §6). Every cold start would then also pay
-  a second connection handshake, for two backup/restore stories and two credential sets, at single-user data
-  volumes.
-
-**And the capability bought is one this workload does not need.** A document database earns its keep for
-schemaless *querying at scale* — aggregation pipelines over heterogeneous documents, sharding, unpredictable
-per-document indexes. The actual workload is one user's notebooks: tens of containers, hundreds of entries,
-single-digit KB each. SQL Server is a poor fit for schemaless querying and a perfectly good fit for schemaless
-storage; only the latter is required.
-
-**The escape path stays open.** Because the body is an opaque JSON blob behind a `HasConversion`, moving it to
-a document store later is mechanical. Starting split-store is the decision that cannot be undone.
-
-**When this decision should be revisited:** cross-notebook full-text search becomes the headline feature *and*
-SQL Server full-text indexing can't carry it; or bodies grow past a few hundred KB; or the product goes
-multi-tenant at real scale. Until then the first reach for search is a promoted `SearchText` column (§7).
+No document database. The content is schemaless, the queries over it are not, and the repository already
+ships the pattern: `ShopItemPayload` is a `[JsonPolymorphic]` hierarchy persisted into `nvarchar(max)` by a
+`HasConversion` (`ShopItemConfiguration`). A second store would break `IUnitOfWork` atomicity, leave user data
+no FK protects in the wipeout path, and add a second cold-start handshake on a shared IIS host — for one
+user's few hundred entries. Because the body sits behind a `HasConversion`, moving it later is mechanical.
 
 ### The schema boundary — one rule
 
-> **If the server filters, sorts, counts, paginates, reminds on, or links to it → it is a relational column.**
+> **If the server filters, sorts, searches or links to it → it is a relational column.**
 > **If only the client renders it → it is JSON in the body.**
 
-Nothing in between, and no "we'll query the JSON later". This rule is what keeps a deliberately flexible
-module from becoming an inner platform, and it is the reason the model below promotes `IsChecked`, `DueOn`,
-`Title` and `Position` out of the body while leaving quantities, prices and field lists inside it.
+This is why `Title`, `IsChecked`, `Position`, `Indent` and `SearchText` are columns and quantities, notes and
+catalog fields live in the body.
 
 ### Entries are rows, not a JSON array on the notebook
 
-The single most consequential call, and not a close one. A body-per-notebook blob means:
+Ticking one item is a one-row update, the widget can show "the first unchecked items" without the whole
+document, and an entry has a stable id the widget can tick. **A prose note is a notebook with one `RichText`
+entry** — uniform storage, one set of endpoints.
 
-- ticking one shopping item rewrites the whole document, so two devices editing the same list silently lose
-  each other's changes — last-write-wins at document granularity is data loss, not a conflict policy;
-- the widget cannot ask for "the next five unchecked items" without downloading everything;
-- there is no per-entry version to detect a conflict against, no per-entry `DueOn` to query, and no stable
-  identity for an entry across an offline edit.
+### Nesting is an indent, not a tree
 
-So: `Notebook` is the container row, `NotebookEntry` is an item row with a relational spine and a JSON body.
-**A prose note is a notebook with one `RichText` entry** — uniform storage, one sync protocol, one set of
-endpoints, no branching between "document-shaped" and "list-shaped" notebooks.
+Google Keep's model: a checklist is a **flat ordered list**, and an item can be indented one level under the
+item above it. So `NotebookEntry` has `Indent` (0 or 1) instead of a self-referencing `ParentEntryId`.
 
-### Nesting is capped
-
-`NotebookEntry.ParentEntryId` self-references, **at most two levels** (a `Section` entry may hold leaf
-entries; a leaf may not hold anything). `FinanceCategory`'s "exactly two levels" is the precedent. Unbounded
-trees buy a recursive-CTE query problem and a cycle-detection problem for a product need that is, concretely,
-"group shopping items by aisle".
-
-⚠️ SQL Server forbids `ON DELETE CASCADE` on a self-reference, so `ParentEntryId` is **`NoAction`** and the
-delete handler removes children explicitly. Same shape as the finance FKs.
+This removes the self-reference and its cascade restriction, the tree-shaped payload, and per-parent ordering;
+reorder and full replacement are one flat array. "Sub-items" are simply the indented entries following an
+unindented one. Rules: the first entry cannot be indented, and only checklist/catalog items can be.
 
 ### Position *is* order
 
-`Position` (0-based int) is a column, but **API payloads carry no `order`/`position` field — array index is
-the order**. A separate order value the server has to reconcile against array order is a contradiction waiting
-to happen; this is the lesson written down in the routines slice ("the routine exercise array carries no
-`order` field"). Reordering is therefore a **full replacement** of the ordering for one parent, in one
-`SaveChangesAsync`.
+`Position` (0-based) is a column, but **API payloads carry no position field — array index is the order**
+(the routines lesson: "the routine exercise array carries no `order` field"). Reordering is full replacement.
+
+### Editing a notebook's content is one full-replacement `PUT`
+
+`PUT /notebooks/{id}/entries` takes the whole flat list. Entries **with an `id`** are updated in place
+(their ids stay stable — the widget and the tick endpoint rely on that); entries **without one** are created;
+existing entries **absent from the payload are deleted**. That one endpoint covers add, edit, delete, indent
+and reorder, which is exactly what a Keep-style editor produces (debounced save of the whole list).
+
+Two granular endpoints remain because their callers are not the editor: the **idempotent tick**
+(`PUT .../entries/{entryId}/checked`, carries intent — the supplement-checklist precedent) and **append**
+(`POST .../entries`, quick add from the widget).
+
+⚠️ An empty array clears the notebook — the client always sends the whole list (same caveat as
+`PUT /sessions/{id}/log`). An `id` that isn't an entry of this notebook is a 404, never silently created.
+
+### Kinds
+
+`NotebookKindEnum` { `Note`, `Checklist`, `Catalog` } — a notebook's kind picks its renderer and is
+**immutable after create**. `NotebookEntryKindEnum` { `RichText`, `ChecklistItem`, `CatalogItem`, `Section` }.
+
+Allowed pairs, in one table in the domain (`NotebookKindRules`), not restated per validator:
+
+| Notebook | Entries allowed |
+|---|---|
+| `Note` | `RichText`, `Section` |
+| `Checklist` | `ChecklistItem`, `RichText`, `Section` |
+| `Catalog` | `CatalogItem`, `RichText`, `Section` |
+
+`RichText` and `Section` are allowed everywhere so a list can carry a prose note or a heading. New kinds are
+appended to the enums later; no slot needs reserving.
 
 ### Rich text is markdown, never HTML
 
-Stored content is forever, so the format is chosen once. Markdown: simple, exportable, diffable, trivially
-rendered by a mobile markdown library, and it needs no editor project. The structured use case (bedsheet care)
-is *fields*, not rich text, so a Notion-style block editor would be paying for flexibility in the wrong place.
+Stored content is forever, so the format is chosen once: markdown — exportable, diffable, rendered by any
+mobile markdown library. ⚠️ **The guarantee lives in the client renderer**: raw HTML disabled, links limited
+to `http(s)`/`mailto`. The server does not try to validate a "markdown subset" (inline HTML is legal markdown,
+so it couldn't do so honestly); it just stores text within the size cap.
 
-⚠️ **HTML is never accepted or stored.** A user-supplied body the client renders as HTML is stored XSS. The
-client renders a known markdown subset; the server rejects anything else at validation time.
+### Deletes are hard, concurrency is last-write-wins
 
-### Sync: three columns now, the feed in phase 5
+Like the rest of the app. With one device per user there is nobody to conflict with, so there is no
+`RowVersion`, no tombstone and no conflict policy. `Notebook → UserProfile` and `NotebookEntry → Notebook`
+both **cascade** — a single cascade path, so unlike finance/workouts there is no `NoAction` reshaping.
 
-Shipping v1 online-only is fine. Shipping it without these three columns is not:
+### Offline is the client's job
 
-1. **`DeletedAt` (soft delete + tombstone).** Without it a client that was offline can never learn a row was
-   deleted and will resurrect it forever. **This cannot be retrofitted** — rows hard-deleted before the column
-   existed are gaps nothing can reconcile. A purge pass removes tombstones older than a retention window.
-2. **`RowVersion`.** The delta feed must not page on `UpdatedAt` — ties and clock skew drop rows silently.
-   SQL Server `rowversion` is database-global and monotonic, so `WHERE RowVersion > @cursor ORDER BY
-   RowVersion` is a correct cursor. Precedent: `QuestOccurrenceConfiguration.cs:74` already uses
-   `.IsRowVersion()`.
-3. **`ClientId` (Guid, client-generated) with `UNIQUE (NotebookId, ClientId)`.** A retried offline create then
-   cannot duplicate. This is the `UNIQUE (ScheduleSlotId, TakenOn)` lesson applied up front: structurally
-   impossible beats handler-checked.
+The app may cache the last `GET` responses for display and queue writes while offline. The API makes the
+replay safe where it matters: the tick and the full-replacement `PUT` are idempotent. `POST` (create notebook,
+append entry) is not — a retry after a lost response can duplicate an item. Accepted: it's rare, visible and
+one tap to delete; if it ever bites, an optional client-generated `ClientId` is an additive column.
 
-Conflict policy, once the feed exists: entry writes carry the expected `RowVersion` → **409** on mismatch
-rather than a silent clobber. A checkbox tick is exempt — it is an idempotent `PUT` carrying intent
-(`{entryId, checked}`), last-write-wins by design, exactly like the supplement checklist.
+### What was cut and why it's safe
 
-⚠️ **Do not add a global `HasQueryFilter(e => e.DeletedAt == null)`.** It would make the delta feed unable to
-see its own tombstones, and the bug surfaces as "deletes never sync" months later. Soft-delete filtering lives
-in the repository methods, which the feed deliberately bypasses.
+| Cut from the first draft | Why it can be added later if needed |
+|---|---|
+| `DeletedAt` tombstones + delta feed | A newly-syncing client bootstraps with a full `GET`; tombstones only need to cover deletes *after* the feed exists. A deletion-log table added then is enough. |
+| `RowVersion` + 409 conflicts | Additive column + `IsRowVersion()`; only needed with a second writer (sharing, §7). |
+| `ClientId` idempotent creates | Additive nullable column + filtered unique index. |
+| `Freeform` kind, `SchemaVersion` | The owner writes both sides; a new kind is a small backend change. Body shapes evolve additively — System.Text.Json defaults missing properties. |
+| Reserved `Journal` slot, badge trigger + event | Enum values append; nothing to reserve. |
+| Denormalized `UserProfileId` on entries | Existed for the delta feed. Ownership goes through the notebook. |
+| Self-referencing tree | Replaced by `Indent` (above). |
+| `ISJSON` check constraint | The server is the only writer and always serializes. |
+| Dedicated widget endpoint | The list already returns previews (§4) and a single-notebook widget uses `GET /{id}`; both are small under the caps. |
 
 ### Time
 
-`DueOn` is a **`DateOnly`** (SQL `date`) — a calendar fact, for the same reason as
-`FinanceTransaction.OccurredOn`, `WorkoutSession.PerformedOn` and quest occurrence periods (ARCHITECTURE §6):
-it must not move when the user travels and `UserProfile.TimeZone` changes. `CheckedAt`, `DeletedAt` and the
-audit timestamps stay UTC instants. "Today" always comes from `UserProfile.LocalDateOn`.
+No calendar dates in v1 (reminders are deferred, §7). `CheckedAt` and the `EntityBase` audit timestamps are
+UTC instants.
 
 ### Size caps are enforced, not hoped for
 
-A notebook module is exactly where base64-pasted images go to kill a quota-capped shared database.
-`Domain/ValueObjects/NotebookLimits.cs` (mirroring `WorkoutLimits`) holds the bounds, shared by the entity
-guards and the validators: **32 KB per entry body, 512 KB per notebook, 500 entries per notebook, 200
-notebooks per user, depth 2.** Attachments, when they arrive (§7), are Cloudinary URLs in the body — never
-bytes in the column.
+A notes app is where pasted base64 images go to kill a quota-capped shared database.
+`Domain/ValueObjects/NotebookLimits.cs` (the `WorkoutLimits` pattern) holds the bounds shared by the entity
+guards and the validators: **200 notebooks per user, 500 entries per notebook, 20 000 chars of markdown per
+entry, 30 fields per catalog item**, plus the per-field lengths in §3. Attachments, when they arrive, are
+Cloudinary URLs — never bytes in a column.
 
-### Bodies are validated server-side
+### Search: a maintained `SearchText` column
 
-Polymorphic deserialization yields typed objects, so FluentValidation works on them normally. Skipping this
-fills the table with shapes nothing validates and the renderer crashes on, which no migration can fix.
-`Freeform` is the one exception and its contract is explicit: well-formed JSON within the size cap, nothing
-more — a `CHECK (ISJSON(Body) = 1)` constraint plus the length guard.
+Keep's search is core to the product. Searching the JSON body with `LIKE` would match key names (`"note"`,
+`"value"`), so each entry keeps a **`SearchText`** column — title plus the body's human text (markdown,
+item note, catalog labels/values), recomputed by the entity whenever title or body changes. Search is a
+`LIKE '%term%'` over notebook titles and `SearchText`; at this data volume no full-text index is needed.
 
-### Gamification: hook now, rewards later
+### No calculators, no gamification
 
-`BadgeTriggerEnum.NotebookEntryChecked` and the domain event exist from phase 1; **no `IBadgeAwardingStrategy`
-consumes them.** Adding XP/coins later then needs no migration — precisely what
-`WorkoutSessionCompletedEvent` did for workouts.
+There is no business math here — the invariants (kind pairing, indent rules, caps) are entity guards throwing
+`AppException` subclasses. XP/badges for notes would be noise; deferred without a hook.
 
 ---
 
 ## 3. Data model
 
-**`Notebook`** *(aggregate root)* — `Id`, `UserProfileId`, `Title` (100), `Kind` (`NotebookKindEnum`),
-`Description?` (500), `Icon?` (50, Ionicons outline name — the finance category convention), `ColorHex?` (7),
-`IsPinned`, `ArchivedAt?` (UTC), `Position` (0-based), `DeletedAt?` (UTC), `RowVersion`.
-Owns `ICollection<NotebookEntry>`.
-Index `(UserProfileId, Position)`; index `(UserProfileId, RowVersion)` for the feed.
+**`Notebook`** *(aggregate root, `EntityBase`)* — `Id`, `UserProfileId`, `Title` (100), `Kind`,
+`ColorHex?` (7, `#RRGGBB`), `IsPinned`, `IsArchived`, `Position` (0-based). Owns `ICollection<NotebookEntry>`.
+Index `(UserProfileId, Position)`. Duplicate titles are legal and unchecked.
 
-**Duplicate titles are legal and unchecked.** Two notebooks called "Shopping" is an ordinary thing a person
-does; there is no uniqueness rule to enforce and therefore no 409 path.
+**`NotebookEntry`** *(`EntityBase`)* — `Id`, `NotebookId`, `Position`, `Indent` (0/1), `Kind`, `Title?` (200),
+`IsChecked` (`bool`, only ever true for `ChecklistItem`), `CheckedAt?` (UTC), `Body?` (`nvarchar(max)`, JSON),
+`SearchText` (`nvarchar(max)`). Index `(NotebookId, Position)`.
 
-**`NotebookEntry`** — `Id`, `NotebookId`, `UserProfileId` (**denormalized**), `ParentEntryId?`,
-`Position` (0-based), `Kind` (`NotebookEntryKindEnum`), `SchemaVersion` (int, default 1),
-`Title?` (200), `IsChecked?` (`bool?` — null means "not a checkable kind"), `CheckedAt?` (UTC),
-`DueOn?` (`DateOnly`), `Body?` (`nvarchar(max)`, JSON), `ClientId` (`Guid`), `DeletedAt?` (UTC), `RowVersion`.
-Unique `(NotebookId, ClientId)`. Index `(NotebookId, ParentEntryId, Position)`.
-Index `(UserProfileId, RowVersion)` for the feed. `CHECK (Body IS NULL OR ISJSON(Body) = 1)`.
-
-`UserProfileId` is denormalized onto the entry for the same reason `SupplementIntake` carries it: the delta
-feed and every ownership check are then single-table, with no join. ⚠️ Its FK must be **`NoAction`** —
-`Notebook → UserProfile` already cascades, so a second cascading path to the same principal is the error SQL
-Server refuses and the finance tables were reshaped to avoid.
-
-`SchemaVersion` is what makes a body shape evolvable without a migration: a reader that sees a version it
-doesn't know renders the entry read-only rather than crashing, and an upgrade is a pure function applied on
-read.
+All entry mutation goes through the `Notebook` aggregate (`ReplaceEntries`, `AppendEntry`, `SetEntryChecked`),
+so the kind pairing, indent rules and caps are enforced in one place.
 
 ### Bodies (`Domain/ValueObjects/NotebookEntryBody.cs`)
 
-`[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]` over an abstract base, one `[JsonDerivedType]` per
-kind — structurally identical to `ShopItemPayload`.
+`[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]`, structurally identical to `ShopItemPayload`. The
+`Kind` column is authoritative; the entity rejects a body whose type doesn't match its kind.
 
-- **`ChecklistItemBody`** — `Quantity?` (decimal), `Unit?` (20), `UnitPrice?` (decimal), `Note?` (500).
-  `UnitPrice` is what phase 6's finance draft reads.
-- **`RichTextBody`** — `Markdown` (string, capped).
-- **`CatalogItemBody`** — `Fields` (`List<CatalogField>`, each `{ Label (60), Value (500), ValueKind? }`),
-  `Note?` (500). The bedsheet case: *Temperature / 30 °C*, *Cycle / delicate*, *Bleach / no*.
-- **`SectionBody`** — nothing; a `Section` is title-only and exists to group children.
-- **`FreeformBody`** — `Data` (`JsonElement`). Opaque, size-checked, never interpreted by the server.
-
-### Enums to add
-
-`NotebookKindEnum` { `Checklist`, `Note`, `Catalog`, `Freeform`, **`Journal`** (reserved, unused) },
-`NotebookEntryKindEnum` { `ChecklistItem`, `RichText`, `CatalogItem`, `Section`, `Freeform` };
-plus `NotebookEntryChecked` on `BadgeTriggerEnum`.
-
-**The kind pair is validated as a pair.** A `Checklist` notebook accepts `ChecklistItem` and `Section`; a
-`Note` accepts `RichText`; a `Catalog` accepts `CatalogItem` and `Section`; `Freeform` accepts anything. The
-table lives in one place in the domain, not restated in each validator — the call the workouts module made for
-set-metric validation.
-
-### Calculators
-
-**None.** There is no business math in this module — a deliberate note, because every other recent module
-added one and their absence here is a signal, not an omission. The invariants (depth, kind pairing, size caps,
-checkable-vs-not) are entity guards throwing `AppException` subclasses.
-
-### Value objects
-
-`NotebookLimits` (bounds shared by entity guards and validators — the `WorkoutLimits` pattern).
+- **`RichTextBody`** — `Markdown` (≤ 20 000).
+- **`ChecklistItemBody`** — `Quantity?` (decimal), `Unit?` (20), `Note?` (500). Optional: a plain item has no body.
+- **`CatalogItemBody`** — `Fields` (≤ 30 × `{ Label (60), Value (500) }`), `Note?` (500).
+- **`Section`** — no body; title only.
 
 ### Repositories on `IUnitOfWork`
 
-`INotebookRepository`, `INotebookEntryRepository`.
+`INotebookRepository` only — entries are reached through their aggregate.
 
 ---
 
-## 4. API surface (draft)
+## 4. API surface
 
-All `[Authorize]`, identity via `User.GetCurrentUserProfileId()`. Enums serialize as strings; `DateOnly` is
-`"YYYY-MM-DD"`. **Every mutating endpoint returns the whole notebook** so the client repaints from one
-response — the contract the sessions and checklist slices settled on.
+All `[Authorize]`, identity via `User.GetCurrentUserProfileId()`, another user's notebook is a 404. Enums
+serialize as strings. **Every mutating endpoint returns the whole notebook** so the client repaints from one
+response.
 
 | Route | Verbs |
 |---|---|
-| `api/notebooks` | `GET` (filters `kind` / `includeArchived` / `pinned`) · `POST` · `GET /{id}` (with entries) · `PUT /{id}` (metadata) · `PATCH /{id}/pinned` · `PATCH /{id}/archived` · `DELETE /{id}` |
+| `api/notebooks` | `GET ?archived=&search=` (list with previews, pinned first) · `POST` (optionally with initial entries — quick capture in one call) |
+| `api/notebooks/{id}` | `GET` · `PUT` (title, colour) · `DELETE` |
+| `api/notebooks/{id}/pinned` · `/archived` | `PATCH` |
 | `api/notebooks/order` | `PUT` (full replacement of notebook ordering) |
-| `api/notebooks/{id}/entries` | `POST` · `PATCH /{entryId}` (partial: title / body / dueOn / parent) · `DELETE /{entryId}` |
-| `api/notebooks/{id}/entries/{entryId}/checked` | `PUT` (idempotent, carries intent) |
-| `api/notebooks/{id}/entries/order` | `PUT` (full replacement for one parent) |
-| `api/notebooks/{id}/content` | `PUT` (full replacement of the whole entry tree — bulk edit and offline sync) |
-| `api/notebooks/widget` | `GET` (pinned notebooks, trimmed payload) |
-| `api/notebooks/changes` | `GET ?since={cursor}` (phase 5; includes tombstones) |
+| `api/notebooks/{id}/entries` | `PUT` (full replacement, §2) · `POST` (append one) |
+| `api/notebooks/{id}/entries/{entryId}/checked` | `PUT` (idempotent) |
 
-**`PUT /{id}/content` is full replacement**, so retrying an identical payload after a flaky connection leaves
-the same tree rather than a doubled one — the `PUT /sessions/{id}/log` precedent, and the same caveat: an empty
-array clears the notebook, so always send the whole tree. Entries are matched on `ClientId`, which is what
-makes the retry idempotent rather than merely repeatable.
-
-**`GET /notebooks/widget`** is the one endpoint shaped by a non-screen consumer: pinned notebooks only, each
-trimmed to its title plus the first N unchecked entries, sized to be cheap enough for a background refresh on
-a phone. It exists as its own route rather than a `?widget=true` flag because its payload shape is genuinely
-different, and because a widget's caching rules should not be coupled to the list screen's.
+**The list returns previews**, Keep-grid style: per notebook, its metadata, entry and unchecked counts, and the
+first few entries (markdown truncated). That same shape feeds a "my pinned notes" widget, so no dedicated
+widget endpoint.
 
 ---
 
@@ -284,59 +221,32 @@ different, and because a widget's caching rules should not be coupled to the lis
 
 Each phase ends green (`dotnet test Application.Tests`) and is independently shippable.
 
-**Phase 0 — contract.** This document, plus a first `docs/notebooks-api-schema.ts` skeleton so the FE work can
-start against the shape before the endpoints exist.
+**Phase 1 — Domain + persistence.** Entities, enums, bodies, `NotebookKindRules`, `NotebookLimits`, the
+repository, EF configurations (registered in `AppDbContext`!), `UnitOfWork` wiring, wipeout/delete-account
+coverage, the migration, and unit tests for every entity guard.
 
-**Phase 1 — Domain + persistence.** Both entities, both enums, the body hierarchy, `NotebookLimits`, the
-repository interfaces, EF configurations, `AppDbContext` `DbSet`s, `UnitOfWork` wiring, the badge trigger slot
-and domain event, the migration, and pure unit tests for every entity guard (depth, kind pairing, size caps,
-check semantics). **All three sync columns ship here**, unused.
+**Phase 2 — The API.** Every endpoint in §4 except search: CRUD, pin/archive, order, full replacement, append,
+tick, list previews. Thin controller, validators, Mapster profile, handler tests. This is the phase that makes
+all three use cases real.
 
-**Phase 2 — Notebooks CRUD.** The container slice end to end: list with filters, create, read-with-entries,
-metadata update, pin, archive, delete (cascading to entries), reorder. Thin controller. Ownership is
-404-on-another-user's-row throughout.
+**Phase 3 — Search.** `?search=` over titles and `SearchText`.
 
-**Phase 3 — Entries and the three kinds.** `ChecklistItem` + `Section` (with nesting and reorder), `RichText`,
-`CatalogItem`, `Freeform`'s size-only path; the idempotent `checked` toggle; `PUT /content` full replacement;
-per-kind body validators. This is the phase that makes all three v1 use cases real.
-
-**Phase 4 — Widget and quick capture.** `GET /notebooks/widget`, and the pinned-inbox path: one notebook the
-client can append to in a single call with the smallest possible payload. The fastest route from "thought of
-it" to "it's in the system" is the retention argument for this whole module.
-
-**Phase 5 — Sync.** `GET /notebooks/changes?since=`, tombstone emission, the retention purge, `RowVersion`
-preconditions on entry writes → 409, and the documented conflict policy. Nothing here needs a migration,
-because phase 1 paid for it.
-
-**Phase 6 — Integrations.** `Quest` ↔ `Notebook` link (a quest references a checklist; its `QuestTarget`
-amount can be fed by unchecked entries) and shopping entry → `FinanceTransaction` draft from
-`ChecklistItemBody.UnitPrice`. Both are additive; the FK from `Quest` is nullable and `SetNull`.
-
-**Phase 7 — Docs & handoff.** `docs/notebooks-module.md` (reference, replacing this file),
-`ARCHITECTURE.md` §15, final `docs/notebooks-api-schema.ts`, regenerated `docs/swagger.json`, and the Polish
-FE instruction document in the style of `docs/trening-frontend.md`.
+**Phase 4 — Docs & handoff.** `docs/notebooks-module.md` (replacing this file), `ARCHITECTURE.md` §15,
+`docs/notebooks-api-schema.ts`, regenerated `docs/swagger.json`, and the Polish FE instruction document in the
+style of `docs/trening-frontend.md` (renderer rules: markdown without HTML, checked items sorted to the bottom
+client-side, widget refresh).
 
 ---
 
-## 6. Persistence hazards — read before writing the first migration
+## 6. Persistence notes
 
-- ⚠️ **`NotebookEntry` has two FKs to principals that cascade from `UserProfile`.** `UserProfileId` must be
-  `NoAction` (the `Notebook → UserProfile` path already cascades), or SQL Server rejects the migration. Same
-  reshaping the finance tables needed.
-- ⚠️ **`ParentEntryId` is a self-reference, so it cannot cascade** — `NoAction`, with the delete handler
-  removing children explicitly.
-- ⚠️ **No global soft-delete query filter** (see §2) — it would blind the phase-5 feed to its own tombstones.
-- ⚠️ **`WipeoutDataCommandHandler` must be extended** in phase 1, in the same breath as the migration. Because
-  of the `NoAction` FK above, entries have to be removed explicitly like the finance rows are.
-- **A new `IEntityTypeConfiguration` must actually be registered in `AppDbContext`** — an unregistered
-  configuration **fails silently and voids everything in it**.
-- **No `HasData` in v1**, so the `FinanceCategories` / `Exercises` IDENTITY mine does not apply. If system
-  notebook *templates* are ever seeded (§7), reseed that table's identity to 100 000 in its first migration
-  and never seed at or above it.
-- **The InMemory provider does not enforce the `ISJSON` check constraint, the unique `(NotebookId, ClientId)`
-  index, or `rowversion` semantics.** Value converters do work there, so body round-tripping is testable; the
-  constraints that make bad states impossible are not. Phase 5's cursor logic deserves a test against a
-  relational provider, which is the case ARCHITECTURE §10 keeps making.
+- **A new `IEntityTypeConfiguration` must be registered in `AppDbContext`** — an unregistered configuration
+  fails silently and voids everything in it.
+- Both FKs cascade (single path), so `DeleteAccount` is covered by the database. **Wipeout does not delete
+  the profile**, so notebooks are removed explicitly in `IUserProfileRepository.DeleteModuleDataAsync`.
+- No `HasData`. If system notebook templates are ever seeded, reseed that table's identity to 100 000 in its
+  first migration and never seed at or above it (the `FinanceCategories` / `Exercises` lesson).
+- InMemory round-trips the body converter, so body persistence is testable in handler tests.
 - `dotnet` on `PATH` is runtime-only; use `C:\Users\Swida\.dotnet\dotnet.exe`.
 - EF design-time commands need `-- production` (`-- development` points at a dead local instance):
   ```
@@ -346,24 +256,18 @@ FE instruction document in the style of `docs/trening-frontend.md`.
 
 ---
 
-## 7. Deferred — designed for, not built
+## 7. Deferred — not built
 
-- **User-defined templates (schema-as-data)** — "Laundry item" as a user-created type with declared fields, so
-  the second entry onward is a form rather than freehand. This is the honest end state of the bedsheet idea,
-  and the highest inner-platform risk in the module: it turns the user into a schema author and the server
-  into an interpreter. `SchemaVersion` and the `CatalogItemBody` field list are shaped so it stays additive.
-- **Shared notebooks via `Friendship`** — a household shopping list is the highest-value idea on this list, and
-  it turns sync from multi-device into **multi-writer**, which is a materially harder problem. Gate it behind
-  phase 5 and treat it as its own plan.
-- **Attachments** — a photo of the actual wash-care label, via the existing `Infrastructure/Photos/`
-  Cloudinary service. URLs in the body; the no-bytes-in-the-column rule in §2 already covers it.
-- **`Journal` kind** — dated entries plus analytics in the shape of the existing finance/quest analytics
-  slices. The enum slot is reserved from phase 1.
-- **Cross-module search** — one place that searches notebooks, quests and transactions. The first reach is a
-  promoted `SearchText` column (persisted computed or handler-maintained) plus a SQL Server full-text index;
-  querying the JSON is the thing §2's rule forbids.
-- **Export** to markdown / JSON — cheap, and a real trust signal for anything that holds a person's notes.
-- **XP / coins / badges for notebook activity** — the trigger and event exist from phase 1; only the
-  `IBadgeAwardingStrategy` is missing.
-- **Collaborative real-time editing** — SignalR is already wired, but this needs a conflict model stronger than
-  last-write-wins (CRDT or OT) and should not be attempted as an extension of phase 5.
+- **Sharing a notebook with the other user** (household shopping list) — probably the highest-value item here,
+  and the one that brings back what was cut: two writers means `RowVersion` + per-entry conflict handling. Its
+  own plan when wanted; `Friendship` is the natural gate.
+- **Reminders** (`RemindOn` date, Keep-style) — needs push notifications from a host with no scheduler, so it
+  would piggyback on the daily maintenance pass.
+- **Note ↔ checklist conversion** ("show checkboxes") — a pure domain operation over entries; additive.
+- **Labels** — the `QuestLabel` shape, if notebooks outgrow pin + colour + search.
+- **Attachments** — a photo of the wash-care label via `Infrastructure/Photos/` Cloudinary; URLs in the body.
+- **`Quest` ↔ `Notebook` link** and **shopping item → `FinanceTransaction` draft** (would add `UnitPrice` to
+  `ChecklistItemBody` — additive JSON).
+- **User-defined catalog templates** (declared fields, so the second item is a form) — highest inner-platform
+  risk; `CatalogItemBody.Fields` is shaped so it stays additive.
+- **Export** to markdown / JSON.

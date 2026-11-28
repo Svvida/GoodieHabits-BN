@@ -31,6 +31,7 @@ namespace Infrastructure.Persistence
         private IWorkoutSessionRepository? _workoutSessionRepository;
         private ISupplementRepository? _supplementRepository;
         private ISupplementIntakeRepository? _supplementIntakeRepository;
+        private INotebookRepository? _notebookRepository;
 
         public IAccountRepository Accounts => _accountRepository ??= new AccountRepository(_context);
         public IUserProfileRepository UserProfiles => _userProfileRepository ??= new UserProfileRepository(_context);
@@ -55,6 +56,7 @@ namespace Infrastructure.Persistence
         public IWorkoutSessionRepository WorkoutSessions => _workoutSessionRepository ??= new WorkoutSessionRepository(_context);
         public ISupplementRepository Supplements => _supplementRepository ??= new SupplementRepository(_context);
         public ISupplementIntakeRepository SupplementIntakes => _supplementIntakeRepository ??= new SupplementIntakeRepository(_context);
+        public INotebookRepository Notebooks => _notebookRepository ??= new NotebookRepository(_context);
 
         public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {

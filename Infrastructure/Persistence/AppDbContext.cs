@@ -39,6 +39,8 @@ namespace Infrastructure.Persistence
         public DbSet<Supplement> Supplements { get; set; }
         public DbSet<SupplementScheduleSlot> SupplementScheduleSlots { get; set; }
         public DbSet<SupplementIntake> SupplementIntakes { get; set; }
+        public DbSet<Notebook> Notebooks { get; set; }
+        public DbSet<NotebookEntry> NotebookEntries { get; set; }
 
         public override int SaveChanges()
         {
@@ -101,6 +103,8 @@ namespace Infrastructure.Persistence
             modelBuilder.ApplyConfiguration(new SupplementConfiguration());
             modelBuilder.ApplyConfiguration(new SupplementScheduleSlotConfiguration());
             modelBuilder.ApplyConfiguration(new SupplementIntakeConfiguration());
+            modelBuilder.ApplyConfiguration(new NotebookConfiguration());
+            modelBuilder.ApplyConfiguration(new NotebookEntryConfiguration());
 
             modelBuilder.Entity<Badge>().HasData(
                 new Badge(1, BadgeTypeEnum.CompleteDailySeven, "Daily Streak: 7", "One week of daily quests in a row!", "#008000"),

@@ -1,4 +1,4 @@
-using Application.Accounts.Commands.WipeoutData;
+﻿using Application.Accounts.Commands.WipeoutData;
 using Application.Common.Interfaces;
 using Domain.Models;
 using FluentAssertions;
@@ -22,7 +22,7 @@ namespace Application.Tests.Accounts.Commands.WipeoutData
         }
 
         [Fact]
-        public async Task Handle_RemovesFinanceWorkoutsAndSupplements_AndKeepsTheAccount()
+        public async Task Handle_RemovesModuleData_AndKeepsTheAccount()
         {
             var account = await AddAccountAsync("test@example.com", "hash", "testnick");
             var other = await AddAccountAsync("other@example.com", "hash", "othernick");
@@ -36,6 +36,7 @@ namespace Application.Tests.Accounts.Commands.WipeoutData
             (await _context.Exercises.AnyAsync(e => e.UserProfileId == profileId)).Should().BeFalse();
             (await _context.WorkoutRoutines.AnyAsync(r => r.UserProfileId == profileId)).Should().BeFalse();
             (await _context.Supplements.AnyAsync(s => s.UserProfileId == profileId)).Should().BeFalse();
+            (await _context.Notebooks.AnyAsync(n => n.UserProfileId == profileId)).Should().BeFalse();
             (await _context.UserProfiles.AnyAsync(u => u.Id == profileId)).Should().BeTrue();
 
             (await _context.Supplements.CountAsync(s => s.UserProfileId == other.Profile.Id)).Should().Be(1);

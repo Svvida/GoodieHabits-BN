@@ -27,6 +27,7 @@ namespace Domain.Interfaces
         IWorkoutSessionRepository WorkoutSessions { get; }
         ISupplementRepository Supplements { get; }
         ISupplementIntakeRepository SupplementIntakes { get; }
+        INotebookRepository Notebooks { get; }
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     }
 }

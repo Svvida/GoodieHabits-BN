@@ -13,7 +13,7 @@ namespace Domain.Interfaces.Repositories
         Task<UserProfile?> GetUserProfileToWipeoutDataAsync(int userProfileId, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Deletes every row the finance, workouts and supplements modules own for this profile.
+        /// Deletes every row the finance, workouts, supplements and notebooks modules own for this profile.
         /// <para>
         /// Those tables reach <c>UserProfiles</c> through <c>NoAction</c>/<c>Restrict</c> foreign keys (to avoid
         /// multiple cascade paths), so neither clearing a navigation collection nor deleting the profile removes

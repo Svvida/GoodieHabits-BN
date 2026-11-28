@@ -82,6 +82,7 @@ namespace Domain.Models
         public ICollection<WorkoutSession> WorkoutSessions { get; private set; } = [];
         public ICollection<Supplement> Supplements { get; private set; } = [];
         public ICollection<SupplementIntake> SupplementIntakes { get; private set; } = [];
+        public ICollection<Notebook> Notebooks { get; private set; } = [];
 
         public UserProfile() { }
         public UserProfile(Account account, string nickname, string timeZone = "Etc/Utc")

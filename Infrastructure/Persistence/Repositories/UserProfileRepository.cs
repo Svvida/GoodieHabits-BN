@@ -80,6 +80,10 @@ namespace Infrastructure.Persistence.Repositories
             await DeleteStageAsync(_context.Budgets.Where(b => b.UserProfileId == userProfileId), cancellationToken).ConfigureAwait(false);
             await DeleteStageAsync(_context.FinanceCategories.Where(c => c.UserProfileId == userProfileId && c.ParentCategoryId != null), cancellationToken).ConfigureAwait(false);
             await DeleteStageAsync(_context.FinanceCategories.Where(c => c.UserProfileId == userProfileId), cancellationToken).ConfigureAwait(false);
+
+            // Notebooks cascade from UserProfile (so account deletion needs nothing), but a wipeout keeps the
+            // profile. Entries cascade from their notebook.
+            await DeleteStageAsync(_context.Notebooks.Where(n => n.UserProfileId == userProfileId), cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
