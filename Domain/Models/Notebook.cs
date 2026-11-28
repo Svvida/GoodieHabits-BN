@@ -7,7 +7,7 @@ namespace Domain.Models
 {
     /// <summary>
     /// A titled container of ordered <see cref="NotebookEntry"/> rows — a note, a checklist or a catalog
-    /// (docs/notebooks-module-plan.md). The aggregate root: every entry change goes through it, so the rules
+    /// (docs/notebooks-module.md). The aggregate root: every entry change goes through it, so the rules
     /// that span entries (kind pairing, indentation, order, the cap) are enforced in one place.
     /// <para>
     /// The <see cref="Entries"/> collection must be loaded before any entry method is called.

@@ -18,7 +18,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Api.Controllers
 {
     /// <summary>
-    /// Notes, checklists and catalogs (docs/notebooks-module-plan.md). Every write that touches a notebook
+    /// Notes, checklists and catalogs (docs/notebooks-module.md). Every write that touches a notebook
     /// returns the whole notebook, so the client repaints from one response.
     /// </summary>
     [ApiController]

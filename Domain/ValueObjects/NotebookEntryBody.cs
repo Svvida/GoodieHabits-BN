@@ -7,7 +7,7 @@ namespace Domain.ValueObjects
     /// <summary>
     /// The client-rendered part of a <see cref="Domain.Models.NotebookEntry"/>, persisted as JSON — the
     /// <see cref="ShopItemPayload"/> pattern. Anything the server filters, sorts or searches on is a column on
-    /// the entry instead (docs/notebooks-module-plan.md §2, "the schema boundary").
+    /// the entry instead (docs/notebooks-module.md, "Storage").
     /// <para>
     /// The entry's <c>Kind</c> column is authoritative; the <c>type</c> discriminator must agree with it, which
     /// the entity enforces. Bodies are immutable: a change replaces the body.

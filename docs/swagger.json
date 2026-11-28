@@ -2476,6 +2476,653 @@
         }
       }
     },
+    "/api/notebooks": {
+      "get": {
+        "tags": [
+          "Notebooks"
+        ],
+        "parameters": [
+          {
+            "name": "archived",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotebookSummaryDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotebookSummaryDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotebookSummaryDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Notebooks"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateNotebookRequest"
+                  }
+                ]
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateNotebookRequest"
+                  }
+                ]
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateNotebookRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/{id}": {
+      "get": {
+        "tags": [
+          "Notebooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Notebooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/UpdateNotebookRequest"
+                  }
+                ]
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/UpdateNotebookRequest"
+                  }
+                ]
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/UpdateNotebookRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Notebooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/notebooks/{id}/pinned": {
+      "patch": {
+        "tags": [
+          "Notebooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetNotebookPinnedRequest"
+                  }
+                ]
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetNotebookPinnedRequest"
+                  }
+                ]
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetNotebookPinnedRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/{id}/archived": {
+      "patch": {
+        "tags": [
+          "Notebooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetNotebookArchivedRequest"
+                  }
+                ]
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetNotebookArchivedRequest"
+                  }
+                ]
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetNotebookArchivedRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/order": {
+      "put": {
+        "tags": [
+          "Notebooks"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ReorderNotebooksRequest"
+                  }
+                ]
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ReorderNotebooksRequest"
+                  }
+                ]
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ReorderNotebooksRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/notebooks/{id}/entries": {
+      "put": {
+        "tags": [
+          "Notebooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ReplaceNotebookEntriesRequest"
+                  }
+                ]
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ReplaceNotebookEntriesRequest"
+                  }
+                ]
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ReplaceNotebookEntriesRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Notebooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AppendNotebookEntryRequest"
+                  }
+                ]
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AppendNotebookEntryRequest"
+                  }
+                ]
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AppendNotebookEntryRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/{id}/entries/{entryId}/checked": {
+      "put": {
+        "tags": [
+          "Notebooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetNotebookEntryCheckedRequest"
+                  }
+                ]
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetNotebookEntryCheckedRequest"
+                  }
+                ]
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetNotebookEntryCheckedRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notifications": {
       "get": {
         "tags": [
@@ -4760,17 +5407,56 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/BaseUserProfileDto"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PublicUserProfileDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FriendUserProfileDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BlockedByUserProfileDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BlockingUserProfileDto"
+                    }
+                  ]
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BaseUserProfileDto"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PublicUserProfileDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FriendUserProfileDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BlockedByUserProfileDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BlockingUserProfileDto"
+                    }
+                  ]
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BaseUserProfileDto"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PublicUserProfileDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FriendUserProfileDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BlockedByUserProfileDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BlockingUserProfileDto"
+                    }
+                  ]
                 }
               }
             }
@@ -6204,6 +6890,44 @@
         ],
         "type": "string"
       },
+      "AppendNotebookEntryRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotebookEntryKindEnum"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RichTextBody"
+              },
+              {
+                "$ref": "#/components/schemas/ChecklistItemBody"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogItemBody"
+              }
+            ],
+            "nullable": true
+          },
+          "isChecked": {
+            "type": "boolean"
+          },
+          "indent": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "BadgeDto": {
         "type": "object",
         "properties": {
@@ -6259,6 +6983,24 @@
             "format": "int32"
           }
         },
+        "additionalProperties": false
+      },
+      "BlockedByUserProfileDto": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BaseUserProfileDto"
+          }
+        ],
+        "additionalProperties": false
+      },
+      "BlockingUserProfileDto": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BaseUserProfileDto"
+          }
+        ],
         "additionalProperties": false
       },
       "BudgetDto": {
@@ -6362,6 +7104,42 @@
           },
           "isOverBudget": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogField": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "value": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogItemBody": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NotebookEntryBody"
+          }
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogField"
+            },
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6511,6 +7289,30 @@
         },
         "additionalProperties": false
       },
+      "ChecklistItemBody": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NotebookEntryBody"
+          }
+        ],
+        "properties": {
+          "quantity": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateBudgetRequest": {
         "type": "object",
         "properties": {
@@ -6606,6 +7408,34 @@
           },
           "isSavings": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateNotebookRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotebookKindEnum"
+              }
+            ]
+          },
+          "colorHex": {
+            "type": "string",
+            "nullable": true
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookEntryInput"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -7199,6 +8029,44 @@
         },
         "additionalProperties": false
       },
+      "FriendUserProfileDto": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BaseUserProfileDto"
+          }
+        ],
+        "properties": {
+          "bio": {
+            "type": "string",
+            "nullable": true
+          },
+          "joinDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "friendsCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "badges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BadgeDto"
+            },
+            "nullable": true
+          },
+          "xpStats": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/XpProgressDto"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "FriendshipStatus": {
         "enum": [
           "NotFriends",
@@ -7767,6 +8635,217 @@
         },
         "additionalProperties": false
       },
+      "NotebookDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotebookKindEnum"
+              }
+            ]
+          },
+          "colorHex": {
+            "type": "string",
+            "nullable": true
+          },
+          "isPinned": {
+            "type": "boolean"
+          },
+          "isArchived": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookEntryDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotebookEntryBody": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "RichText": "#/components/schemas/RichTextBody",
+            "ChecklistItem": "#/components/schemas/ChecklistItemBody",
+            "CatalogItem": "#/components/schemas/CatalogItemBody"
+          }
+        }
+      },
+      "NotebookEntryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotebookEntryKindEnum"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "indent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isChecked": {
+            "type": "boolean"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "body": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RichTextBody"
+              },
+              {
+                "$ref": "#/components/schemas/ChecklistItemBody"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogItemBody"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotebookEntryInput": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotebookEntryKindEnum"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RichTextBody"
+              },
+              {
+                "$ref": "#/components/schemas/ChecklistItemBody"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogItemBody"
+              }
+            ],
+            "nullable": true
+          },
+          "isChecked": {
+            "type": "boolean"
+          },
+          "indent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotebookEntryKindEnum": {
+        "enum": [
+          "RichText",
+          "ChecklistItem",
+          "CatalogItem",
+          "Section"
+        ],
+        "type": "string"
+      },
+      "NotebookKindEnum": {
+        "enum": [
+          "Note",
+          "Checklist",
+          "Catalog"
+        ],
+        "type": "string"
+      },
+      "NotebookSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotebookKindEnum"
+              }
+            ]
+          },
+          "colorHex": {
+            "type": "string",
+            "nullable": true
+          },
+          "isPinned": {
+            "type": "boolean"
+          },
+          "isArchived": {
+            "type": "boolean"
+          },
+          "entryCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "uncheckedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "preview": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookEntryDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "NotificationDto": {
         "type": "object",
         "properties": {
@@ -7789,7 +8868,7 @@
             "type": "string",
             "nullable": true
           },
-          "data": { },
+          "data": {},
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -7861,6 +8940,28 @@
           },
           "animation": {
             "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PublicUserProfileDto": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BaseUserProfileDto"
+          }
+        ],
+        "properties": {
+          "canSendInvitation": {
+            "type": "boolean"
+          },
+          "xpStats": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/XpProgressDto"
+              }
+            ],
             "nullable": true
           }
         },
@@ -8549,6 +9650,20 @@
         },
         "additionalProperties": false
       },
+      "ReorderNotebooksRequest": {
+        "type": "object",
+        "properties": {
+          "notebookIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "RepeatableQuestStatisticsDto": {
         "type": "object",
         "properties": {
@@ -8588,6 +9703,19 @@
         },
         "additionalProperties": false
       },
+      "ReplaceNotebookEntriesRequest": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookEntryInput"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "RequestPasswordResetCommand": {
         "type": "object",
         "properties": {
@@ -8614,6 +9742,21 @@
             "nullable": true
           },
           "confirmNewPassword": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "RichTextBody": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NotebookEntryBody"
+          }
+        ],
+        "properties": {
+          "markdown": {
             "type": "string",
             "nullable": true
           }
@@ -8790,6 +9933,33 @@
         "type": "object",
         "properties": {
           "isArchived": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetNotebookArchivedRequest": {
+        "type": "object",
+        "properties": {
+          "isArchived": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetNotebookEntryCheckedRequest": {
+        "type": "object",
+        "properties": {
+          "isChecked": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetNotebookPinnedRequest": {
+        "type": "object",
+        "properties": {
+          "isPinned": {
             "type": "boolean"
           }
         },
@@ -9558,6 +10728,20 @@
                 "$ref": "#/components/schemas/UpdateFriendInvitationStatusEnum"
               }
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateNotebookRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "colorHex": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -10589,10 +11773,10 @@
   },
   "security": [
     {
-      "Bearer": [ ]
+      "Bearer": []
     },
     {
-      "x-time-zone": [ ]
+      "x-time-zone": []
     }
   ],
   "tags": [
@@ -10634,6 +11818,9 @@
     },
     {
       "name": "Nickname"
+    },
+    {
+      "name": "Notebooks"
     },
     {
       "name": "Notification"

@@ -265,8 +265,8 @@ Located in `Api/`.
   start** — on this hosting (§6) that is a safety net, not a scheduler. `RunMaintenanceTask` replaced
   `ResetQuestsTask`, `ProcessOccurrencesTask`, `RecalculateRepeatableQuestStatisticsTask` and
   `ExpireGoalsTask`; correctness comes from the per-user pass on the read path.
-- **`Converters/`** — custom `System.Text.Json` converters (UTC `DateTime`, `TimeOnly`, string trimming). Registered in `AddControllers().AddJsonOptions(...)` along with `JsonStringEnumConverter` (enums serialize as strings).
-- **`Helpers/`** — `JwtHelpers` (claims → ids as `ClaimsPrincipal` extensions), `ImageValidator`.
+- **`Converters/`** — custom `System.Text.Json` converters (UTC `DateTime`, `TimeOnly`, string trimming). Registered in `AddControllers().AddJsonOptions(...)` along with `JsonStringEnumConverter` (enums serialize as strings). The same options set `AllowOutOfOrderMetadataProperties` (a `[JsonPolymorphic]` discriminator may sit anywhere in the object) and add `PolymorphicJsonModifiers.RequireDiscriminatorOnAbstractTypes`, so a missing discriminator is a 400 rather than an uncaught `NotSupportedException` (500).
+- **`Helpers/`** — `JwtHelpers` (claims → ids as `ClaimsPrincipal` extensions), `ImageValidator`, `SwaggerJsonPolymorphism` (Swagger `oneOf` driven by `[JsonDerivedType]`, never by plain C# inheritance).
 
 ---
 
@@ -336,6 +336,7 @@ To add a use case (the **finance module**, §13, is the most recent worked examp
 | Quest module (detail) | `docs/quests-module.md` (schedule/target model, load-bearing rules, migration status) |
 | Finance module (detail) | `docs/finance-module.md` (decisions, model rules, API surface, seeding hazards) |
 | Workouts & Supplements (detail) | `docs/workouts-module.md` (decisions, model rules, API surface, seeding hazards) |
+| Notebooks (detail) | `docs/notebooks-module.md` (storage boundary, full-replacement editing, search, wire-format hazards) |
 
 ---
 
@@ -448,3 +449,46 @@ overview; the decisions and their rationale live in **[`docs/workouts-module.md`
   timer, multi-week plans above `WorkoutRoutine`, weekday-scoped supplement slots, per-user hiding of system
   exercises, bodyweight & measurements, progress photos, supplement reminders, and the XP/coin/badge strategy
   behind the hook above.
+
+---
+
+## 15. Notebooks module
+
+Notes, checklists and item catalogs, built to one product bar: **replace Google Keep (notes, lists and a phone
+widget) for two users, one phone each.** Keyed on **`UserProfile`** and following every convention above.
+**Built and green** (103 tests inside 874 total) and verified live against production, including wipeout and
+account deletion. This section is the overview; the decisions and their rationale live in
+**[`docs/notebooks-module.md`](./docs/notebooks-module.md)**. Read it before changing any of the rules below.
+
+- **Entities** (`Domain/Models/`): `Notebook` (aggregate root: title, immutable `Kind` of
+  `Note`/`Checklist`/`Catalog`, colour, pin, archive, position) owning a **flat, ordered** list of
+  `NotebookEntry` (`RichText`/`ChecklistItem`/`CatalogItem`/`Section`). Nesting is a one-level `Indent`, not a
+  tree. Which entry kinds a notebook accepts is one table, `NotebookKindRules`, read by entity and validators
+  alike; size caps live in `NotebookLimits` (the `WorkoutLimits` pattern).
+- **Storage boundary:** relational rows plus a JSON body column in the existing SQL Server. *If the server
+  filters, sorts, searches or links to it, it's a column; if only the client renders it, it's JSON.* Bodies are
+  a `[JsonPolymorphic]` hierarchy behind a `HasConversion` (the `ShopItemPayload` pattern). Markdown, never
+  HTML; the client renderer is the safety guarantee.
+- **Editing is one full-replacement `PUT .../entries`:** entries with an id are updated in place (stable ids
+  for the widget and the tick), entries without one are created, and omitted ones are deleted. All-or-nothing,
+  through the aggregate. Plus the idempotent tick and a non-idempotent append. Create puts the notebook at the
+  top; reorder must name every notebook, archived included. Every write returns the whole notebook.
+- **No position in any payload:** array index is order, as with routines and sessions (§14).
+- **The list returns previews** (first 5 entries, markdown cut to 300) from one SQL statement with a
+  per-notebook `ROW_NUMBER`. The same shape feeds the widget, so there's no widget endpoint.
+- **Search** is `LIKE` over a maintained `SearchText` column (never the JSON body, which would match key
+  names). Every word must match the title or any entry. Without an explicit `archived`, a search spans the
+  archive. Case-insensitive, ⚠️ accent-sensitive: the column collation, deliberately left for v1.
+- **Deliberately simple, sized for two users:** hard deletes, last-write-wins, both FKs cascade (single path,
+  no `NoAction` reshaping), no tombstones/rowversion/client ids. Each of those is additive later. Wipeout
+  removes notebooks explicitly in `DeleteModuleDataAsync`, because wipeout keeps the profile.
+- **API:** `NotebooksController` at `/api/notebooks` (11 endpoints). No registration needed beyond the JSON and
+  Swagger options in §8: handlers, validators and the Mapster profile are picked up by the assembly scans, and
+  the repository hangs off `IUnitOfWork`.
+- **FE contract:** `docs/notebooks-api-schema.ts` (hand-written TS) + `docs/swagger.json`, with the FE guide in
+  `docs/notatki-frontend.md`.
+- ⚠️ **`[JsonIgnore]` on an abstract property isn't inherited by overrides**, and **InMemory's `Contains` is
+  ordinal**. Both are covered in the reference's test notes.
+- **Deferred (designed-for, not built):** sharing a notebook with the other user (brings back `RowVersion`),
+  reminders, note ↔ checklist conversion, labels, attachments (Cloudinary URLs), quest/finance links,
+  user-defined catalog templates, export, accent-insensitive search.

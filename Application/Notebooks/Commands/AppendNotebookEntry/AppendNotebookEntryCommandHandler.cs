@@ -9,7 +9,7 @@ namespace Application.Notebooks.Commands.AppendNotebookEntry
 {
     /// <summary>
     /// Adds one entry at the end. Not idempotent: a retry after a lost response adds the item twice — accepted
-    /// (rare, visible, one tap to delete; docs/notebooks-module-plan.md §2, "Offline is the client's job").
+    /// (rare, visible, one tap to delete; docs/notebooks-module.md, "Writes").
     /// </summary>
     public class AppendNotebookEntryCommandHandler(IUnitOfWork unitOfWork, IMapper mapper, IClock clock)
         : IRequestHandler<AppendNotebookEntryCommand, NotebookDto>

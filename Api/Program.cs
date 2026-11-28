@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Serialization.Metadata;
 using Api.BackgroundTasks;
 using Api.Converters;
+using Api.Helpers;
 using Api.Middlewares;
 using Application.Auth.Commands.Register;
 using Application.Badges;
@@ -140,6 +141,12 @@ namespace Api
             builder.Services.AddSwaggerGen(options =>
             {
                 options.UseAllOfToExtendReferenceSchemas();
+                // [JsonDerivedType] types (notebook entry bodies, public profiles) render as oneOf, instead of an empty
+                // base object that claims no properties are allowed. Driven by the STJ attributes, not C# inheritance.
+                options.UseOneOfForPolymorphism();
+                options.SelectSubTypesUsing(SwaggerJsonPolymorphism.SubTypes);
+                options.SelectDiscriminatorNameUsing(SwaggerJsonPolymorphism.DiscriminatorName);
+                options.SelectDiscriminatorValueUsing(SwaggerJsonPolymorphism.DiscriminatorValue);
                 options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
                 {
                     In = ParameterLocation.Header,
