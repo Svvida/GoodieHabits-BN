@@ -1,7 +1,7 @@
 # Notebooks module — build plan
 
-> **Status: phase 1 done (2026-11-28), branch `notebooks-module` — domain, persistence, migration
-> `AddNotebooksModule` (generated, not yet applied to production), entity-guard tests. Next: phase 2.** This is the phase-by-phase build
+> **Status: phase 1 done (2026-11-28), branch `notebooks-module` — domain, persistence, entity-guard tests,
+> migration `AddNotebooksModule` (applied to production 2026-11-28). Next: phase 2 — start at §8.** This is the phase-by-phase build
 > checklist plus the decisions taken up front and *why*. When the module ships, fold the durable parts into
 > `docs/notebooks-module.md` (the reference) + `ARCHITECTURE.md` §15 and delete this file — exactly what was
 > done with `FINANCE_MODULE_PLAN.md` and `docs/workouts-module-plan.md`.
@@ -271,3 +271,52 @@ client-side, widget refresh).
 - **User-defined catalog templates** (declared fields, so the second item is a form) — highest inner-platform
   risk; `CatalogItemBody.Fields` is shaped so it stays additive.
 - **Export** to markdown / JSON.
+
+---
+
+## 8. Handoff — where phase 2 starts
+
+**Branching.** Work stays on `notebooks-module` (cut from `finance-module`). It is merged into
+`finance-module` only **after the FE handoff (phase 4)** — the owner's call, 2026-11-28. Don't merge or push
+without asking.
+
+**What exists (phase 1).** `Domain/Models/Notebook.cs` (aggregate — `Create`, `Rename`, `SetColor`,
+`SetPinned`, `SetArchived`, `SetPosition`, `ReplaceEntries`, `AppendEntry`, `SetEntryChecked`),
+`Domain/Models/NotebookEntry.cs`, `Domain/ValueObjects/{NotebookEntryBody, NotebookEntryDraft, NotebookLimits,
+NotebookKindRules}.cs`, `INotebookRepository` (`GetOwnedByIdAsync`, `CountByUserAsync`) on `IUnitOfWork` as
+`Notebooks`, configs in `Infrastructure/Persistence/Configuration/Notebook*Configuration.cs`, tests in
+`Application.Tests/Notebooks/`. `UserProfile.Notebooks` exists; wipeout deletes notebooks through
+`IUserProfileRepository.DeleteModuleDataAsync`.
+
+**Phase 2 recipe.** Mirror `Application/Workouts/Routines/` (Commands/Queries folders, one validator per
+command, Mapster `IRegister` profile) and `Api/Controllers/WorkoutRoutinesController.cs` (thin controller).
+Slice root: `Application/Notebooks/`. Controller: `NotebooksController` at `api/notebooks`.
+
+**Decisions already taken for phase 2** — don't re-open them:
+- The handler passes `nowUtc` from the injected `IClock` (`clock.GetCurrentInstant().ToDateTimeUtc()`) into
+  `ReplaceEntries` / `AppendEntry` / `SetEntryChecked`.
+- **Create:** reject with 409 (`ConflictException`) past `NotebookLimits.MaxNotebooksPerUser`. Put a new
+  notebook **at the top** (Keep behaviour): it gets `Position = 0` and the handler shifts the user's others by
+  +1, all in the same `SaveChangesAsync`. `POST` takes optional initial `entries` and applies them with
+  `ReplaceEntries`.
+- **Order** (`PUT /order`): the payload must list exactly the user's notebook ids (archived included), with
+  no duplicates, else 400; index becomes `Position`.
+- **List** (`GET`): `archived=false` by default; sorted pinned first, then `Position`. Each item carries
+  metadata, `entryCount`, `uncheckedCount` and a preview of the first **5** entries, with RichText markdown
+  cut to **300** chars. Add a repository method that loads exactly this; don't load every body.
+- **Every mutation returns the whole notebook DTO** (entries in position order) — the tick and append
+  included.
+- **Request bodies:** the body DTO is the domain `NotebookEntryBody` hierarchy itself (it's already
+  `[JsonPolymorphic]` with a `type` discriminator). ⚠️ System.Text.Json requires the `"type"` key **first** in
+  the object unless `AllowOutOfOrderMetadataProperties = true`. Either set that on the API's options in
+  `Api/Program.cs` (preferred — FE JSON key order shouldn't matter) or document the ordering in the FE schema.
+- ⚠️ **`Api/Converters/TrimmingJsonConverter` trims every incoming string**, so markdown loses leading
+  whitespace (an indented first line, a leading code block). Acceptable for v1; if it matters, exempt
+  `RichTextBody.Markdown` with a property-level `[JsonConverter]`. The entity already only `TrimEnd`s markdown.
+- Validators reuse `NotebookLimits` / `NotebookKindRules` for early 400s; the entity guards stay the
+  authority.
+- Ownership: `GetOwnedByIdAsync(id, userProfileId, …)` returning null → `NotFoundException` (404), never 403.
+
+**Unverified:** `DeleteModuleDataAsync`'s delete order was reasoned from the FK configuration — InMemory
+doesn't enforce FKs. Worth one real wipeout + account delete against production with the `claude` test
+account (ask the owner for its password first) before relying on it.
