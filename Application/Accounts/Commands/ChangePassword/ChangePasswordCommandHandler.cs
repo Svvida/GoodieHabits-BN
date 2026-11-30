@@ -16,6 +16,7 @@ namespace Application.Accounts.Commands.ChangePassword
                 throw new UnauthorizedException("Invalid credentials provided.");
 
             account.UpdateHashPassword(passwordHasher.HashPassword(account, request.NewPassword));
+            await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
             return Unit.Value;
         }

@@ -47,6 +47,8 @@ namespace Application.Tests.Accounts.Commands.ChangePassword
             // Assert
             result.Should().Be(Unit.Value);
 
+            // Drop the tracked instance, so the assertions see what was saved rather than what was only changed in memory.
+            _context.ChangeTracker.Clear();
             var updatedAccount = await _unitOfWork.Accounts.GetByIdAsync(account.Id, CancellationToken.None);
             updatedAccount.Should().NotBeNull();
             updatedAccount!.HashPassword.Should().Be(newHash); // Verify the password was updated

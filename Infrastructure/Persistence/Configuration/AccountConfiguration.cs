@@ -40,6 +40,12 @@ namespace Infrastructure.Persistence.Configuration
 
             builder.Property(a => a.ResetPasswordCodeExpiresAt)
                 .IsRequired(false);
+
+            // Concurrency token: parallel guesses of a reset code cannot all record the same attempt number.
+            builder.Property(a => a.ResetPasswordAttempts)
+                .IsRequired()
+                .HasDefaultValue(0)
+                .IsConcurrencyToken();
         }
     }
 }

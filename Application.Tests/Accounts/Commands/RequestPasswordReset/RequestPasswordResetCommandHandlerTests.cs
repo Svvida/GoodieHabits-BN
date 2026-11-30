@@ -1,4 +1,5 @@
 ﻿using Application.Accounts.Commands.RequestPasswordReset;
+using Domain.Models;
 using FluentAssertions;
 using MediatR;
 using Moq;
@@ -84,5 +85,38 @@ namespace Application.Tests.Accounts.Commands.RequestPasswordReset
                 It.IsAny<CancellationToken>()), Times.Once);
         }
 
+        [Fact]
+        public async Task Handle_CodeStillValid_ResendsItWithoutExtendingOrRefillingAttempts()
+        {
+            var account = await AddAccountAsync("test@example.com", "hashedpass", "testnick");
+            var issuedAt = _fixedTestInstant.Minus(Duration.FromMinutes(5)).ToDateTimeUtc();
+            var code = account.InitializePasswordReset(issuedAt)!;
+            account.TrySpendResetCodeAttempt(issuedAt);
+            await _unitOfWork.SaveChangesAsync(CancellationToken.None);
+
+            await _handler.Handle(new RequestPasswordResetCommand(account.Email), CancellationToken.None);
+
+            account.ResetPasswordCode.Should().Be(code);
+            account.ResetPasswordCodeExpiresAt.Should().Be(issuedAt.AddMinutes(15));
+            account.ResetPasswordAttempts.Should().Be(1);
+            _emailSenderMock.Verify(es => es.SendForgotPasswordEmailAsync(account.Email, code, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task Handle_AttemptsUsedUp_SendsNothingUntilTheCodeExpires()
+        {
+            var account = await AddAccountAsync("test@example.com", "hashedpass", "testnick");
+            var now = _fixedTestInstant.ToDateTimeUtc();
+            account.InitializePasswordReset(now);
+            for (var i = 0; i < Account.MaxResetCodeAttempts; i++)
+                account.TrySpendResetCodeAttempt(now);
+            await _unitOfWork.SaveChangesAsync(CancellationToken.None);
+
+            await _handler.Handle(new RequestPasswordResetCommand(account.Email), CancellationToken.None);
+
+            account.ResetPasswordAttempts.Should().Be(Account.MaxResetCodeAttempts);
+            _emailSenderMock.Verify(es => es.SendForgotPasswordEmailAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
     }
 }

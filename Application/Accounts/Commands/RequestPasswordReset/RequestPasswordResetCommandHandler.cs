@@ -1,5 +1,4 @@
 ﻿using Application.Common.Interfaces.Email;
-using Domain.Exceptions;
 using Domain.Interfaces;
 using MediatR;
 using NodaTime;
@@ -17,14 +16,14 @@ namespace Application.Accounts.Commands.RequestPasswordReset
                 // If the account does not exist, we still return success to avoid revealing whether the email is registered
                 return Unit.Value;
 
-            account.InitializePasswordReset(clock.GetCurrentInstant().ToDateTimeUtc());
+            var code = account.InitializePasswordReset(clock.GetCurrentInstant().ToDateTimeUtc());
+            if (code is null)
+                // No attempts left on this code. Answer as for success; a new one can be requested once it expires.
+                return Unit.Value;
 
             await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-            if (account.ResetPasswordCode is null)
-                throw new FailedToGenerateResetPasswordCodeException(account.Id);
-
-            await emailSender.SendForgotPasswordEmailAsync(request.Email!, account.ResetPasswordCode, cancellationToken).ConfigureAwait(false);
+            await emailSender.SendForgotPasswordEmailAsync(request.Email!, code, cancellationToken).ConfigureAwait(false);
             return Unit.Value;
         }
     }

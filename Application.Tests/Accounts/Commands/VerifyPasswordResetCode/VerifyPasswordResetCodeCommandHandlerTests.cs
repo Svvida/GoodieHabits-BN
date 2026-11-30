@@ -1,5 +1,7 @@
 ﻿using Application.Accounts.Commands.VerifyPasswordResetCode;
+using Domain.Models;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using NodaTime;
 
 namespace Application.Tests.Accounts.Commands.VerifyPasswordResetCode
@@ -94,6 +96,38 @@ namespace Application.Tests.Accounts.Commands.VerifyPasswordResetCode
 
             // Assert
             result.Should().BeFalse();
+        }
+
+        [Fact]
+        public async Task Handle_AttemptsUsedUp_RejectsEvenTheCorrectCode()
+        {
+            var account = await AddAccountAsync("test@example.com", "hashedpass", "testnick");
+            var code = account.InitializePasswordReset(_fixedTestInstant.ToDateTimeUtc())!;
+            await _unitOfWork.SaveChangesAsync(CancellationToken.None);
+            var wrongCode = code == "000000" ? "111111" : "000000";
+
+            for (var i = 0; i < Account.MaxResetCodeAttempts; i++)
+                await _handler.Handle(new VerifyPasswordResetCodeCommand(account.Email, wrongCode), CancellationToken.None);
+            _context.ChangeTracker.Clear(); // the count has to be in the store, not just in memory
+
+            var result = await _handler.Handle(new VerifyPasswordResetCodeCommand(account.Email, code), CancellationToken.None);
+
+            result.Should().BeFalse();
+        }
+
+        [Fact]
+        public async Task Handle_AnotherRequestRecordedAnAttemptFirst_Throws()
+        {
+            var account = await AddAccountAsync("test@example.com", "hashedpass", "testnick");
+            var code = account.InitializePasswordReset(_fixedTestInstant.ToDateTimeUtc())!;
+            await _unitOfWork.SaveChangesAsync(CancellationToken.None);
+
+            // As if the store had moved on after this context read the account.
+            _context.Entry(account).Property(a => a.ResetPasswordAttempts).OriginalValue = 5;
+
+            var act = () => _handler.Handle(new VerifyPasswordResetCodeCommand(account.Email, code), CancellationToken.None);
+
+            await act.Should().ThrowAsync<DbUpdateConcurrencyException>();
         }
     }
 }
