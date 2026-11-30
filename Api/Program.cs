@@ -141,6 +141,7 @@ namespace Api
             builder.Services.AddSwaggerGen(options =>
             {
                 options.UseAllOfToExtendReferenceSchemas();
+                options.SchemaFilter<NonNullableStringsSchemaFilter>();
                 // [JsonDerivedType] types (notebook entry bodies, public profiles) render as oneOf, instead of an empty
                 // base object that claims no properties are allowed. Driven by the STJ attributes, not C# inheritance.
                 options.UseOneOfForPolymorphism();

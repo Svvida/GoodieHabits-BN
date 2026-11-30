@@ -6,13 +6,14 @@ Typy TypeScript: [`docs/notebooks-api-schema.ts`](./notebooks-api-schema.ts).
 Pełny kontrakt: [`docs/swagger.json`](./swagger.json). Decyzje i uzasadnienia: [`docs/notebooks-module.md`](./notebooks-module.md).
 
 **TL;DR**
-1. 🟢 11 nowych endpointów pod `/api/notebooks`. Nic istniejącego się nie zmieniło — **zero breaking changes**.
-   (W `swagger.json` endpoint `GET /api/user-profiles/{id}` ma teraz poprawnie opisane cztery warianty
-   odpowiedzi — to poprawka dokumentacji, API działa jak dotąd.)
+1. 🟢 11 nowych endpointów pod `/api/notebooks`. Moduł nie zmienia niczego, z czego FE korzysta.
+   `swagger.json` różni się też poza nim: `GET /api/user-profiles/{id}` ma poprawnie opisane cztery warianty
+   odpowiedzi, z `GET /api/quests` i `QuestDetailsDto` zniknęły pola `legacyType` / `legacyQuestType`,
+   a `NotificationDto.data` nie jest już `nullable`.
 2. 🔴 Zapis edytora (`PUT /notebooks/{id}/entries`) to **pełne zastąpienie listy**. Czego nie wyślesz — znika.
    Po każdym zapisie **przejmij `id` z odpowiedzi**, wysyłaj `isChecked` i trzymaj **jeden zapis naraz**.
 3. 🟡 Treść wpisu (`body`) rozróżnia pole `type`, które musi się zgadzać z `kind` wpisu.
-4. 🟡 Markdown renderujesz **z wyłączonym HTML-em**. Backend go nie sanityzuje.
+4. 🟡 Tekst notatki to w v1 **zwykły tekst** (pole nadal nazywa się `markdown`).
 5. 🟡 Każdy zapis zwraca **cały notatnik** — repaint robisz z jednej odpowiedzi. Wyjątki: `DELETE` i
    `PUT /order` zwracają `204`.
 
@@ -20,7 +21,7 @@ Pełny kontrakt: [`docs/swagger.json`](./swagger.json). Decyzje i uzasadnienia: 
 
 ## 1. Model: notatnik i jego wpisy
 
-**Notatnik** ma tytuł, kolor, przypięcie, archiwum i **rodzaj** (`kind`), który wybiera renderer i jest
+**Notatnik** ma tytuł (może być pusty), kolor, przypięcie, archiwum i **rodzaj** (`kind`), który wybiera renderer i jest
 **niezmienny po utworzeniu**. W środku jest **płaska, uporządkowana lista wpisów**.
 
 | `kind` notatnika | Do czego | Dozwolone wpisy |
@@ -68,12 +69,14 @@ GET /api/notebooks/{id}            → cały notatnik
 ```
 
 Lista zwraca **karty z podglądem** (`NotebookSummaryDto`): metadane, `entryCount`, `uncheckedCount` (nieodhaczone
-pozycje listy; dla notatek i katalogów `0`) i `preview` — **pierwsze 5 wpisów według kolejności**.
+pozycje listy), `checkedCount` (odhaczone; oba liczniki to `0` dla notatek i katalogów) i `preview` — **do 5
+wpisów: najpierw nieodhaczone, potem odhaczone**, w każdej grupie według kolejności.
 
-- ⚠️ `preview` zawiera **także odhaczone** pozycje. Jeśli na karcie chcesz pokazywać tylko to, co zostało do
-  kupienia, odfiltruj po stronie klienta (i użyj `uncheckedCount` do „+3 więcej").
-- ⚠️ Markdown w podglądzie jest **ucięty do 300 znaków** — czasem w środku składni (`**pogrub`). Renderuj
-  podgląd tolerancyjnie albo jako zwykły tekst. Pełna treść jest w `GET /{id}`.
+- `checkedCount` to licznik do „+3 zaznaczone". „+N więcej" = `uncheckedCount` minus liczba nieodhaczonych
+  pozycji, które pokazujesz.
+- ⚠️ Dla listy `preview` **nie jest kolejnością notatnika**, więc wcięcie na karcie może stać pod inną pozycją.
+- ⚠️ Tytuł może być pusty (`""`). Karta i wybór notatnika w widgecie muszą to znieść.
+- ⚠️ Tekst w podglądzie jest **ucięty do 300 znaków**. Pełna treść jest w `GET /{id}`.
 - **Widget nie ma osobnego endpointu.** „Moje przypięte" = `GET /api/notebooks` i filtr `isPinned`;
   widget jednej notatki = `GET /api/notebooks/{id}`. Po odhaczeniu z widgetu odpowiedź to cały notatnik —
   odśwież widget z niej, bez dodatkowego `GET`.
@@ -82,7 +85,11 @@ pozycje listy; dla notatek i katalogów `0`) i `preview` — **pierwsze 5 wpisó
 `entries` — szybka notatka albo lista w jednym wywołaniu. `kind` domyślnie `Note`. Limit: **200 notatników** →
 dalej `409`.
 
+**Tytuł jest opcjonalny.** Przy tworzeniu można go pominąć albo wysłać `null` lub `""`; w odpowiedziach zawsze
+jest stringiem (`""` = bez tytułu).
+
 **Edycja metadanych** (`PUT /api/notebooks/{id}` z `{ title, colorHex }`) to **pełne zastąpienie**:
+`title` jest wymagany, ale może być `""` (pominięty albo `null` = `400`).
 ⚠️ pominięty albo `null` `colorHex` **resetuje kolor**. Kolor to `#RRGGBB`; wraca zawsze wielkimi literami.
 
 **Przypięcie / archiwum**: `PATCH /{id}/pinned { isPinned }`, `PATCH /{id}/archived { isArchived }` —
@@ -130,13 +137,15 @@ Trzy zasady, bez których edytor będzie gubił dane:
    async function save() {
      if (inFlight) { dirty = true; return; }           // zapisz jeszcze raz po powrocie
      inFlight = true;
-     const sent = local.map(e => ({ ...e }));           // migawka tego, co wysyłamy
+     const sent = toSendable(local);                    // migawka: [{ key, input }]; może coś pominąć
      try {
-       const res = await api.put(`/notebooks/${id}/entries`, { entries: sent.map(toInput) });
+       const res = await api.put(`/notebooks/${id}/entries`, { entries: sent.map(s => s.input) });
        // Odpowiedź ma te same wpisy w tej samej kolejności co `sent` → mapuj po indeksie MIGAWKI,
        // a id przypisuj po kluczu — użytkownik mógł w międzyczasie coś dopisać.
-       const idByKey = new Map(sent.map((e, i) => [e.key, res.data.entries[i].id]));
-       local = local.map(e => (e.id == null && idByKey.has(e.key) ? { ...e, id: idByKey.get(e.key) } : e));
+       const idByKey = new Map(sent.map((s, i) => [s.key, res.data.entries[i].id]));
+       // Wpis, którego nie wysłaliśmy, nie istnieje na serwerze — stare id dałoby przy następnym zapisie 404.
+       // (Wpisy dopisane w trakcie requestu i tak mają id = null.)
+       local = local.map(e => ({ ...e, id: idByKey.get(e.key) ?? null }));
      } finally {
        inFlight = false;
      }
@@ -145,6 +154,11 @@ Trzy zasady, bez których edytor będzie gubił dane:
    ```
 
 - **Pusta tablica czyści notatnik.** Zawsze wysyłaj całą listę, nigdy deltę.
+- 🔴 **Pominięcie wpisu to jego usunięcie.** Pozycja, sekcja i karta wymagają tytułu, ale istniejącego wpisu
+  z chwilowo pustym tytułem (użytkownik właśnie go przepisuje) **nie pomijaj** — wyślij ostatni zapisany tytuł.
+  Inaczej autozapis usunie kartę razem z polami. Pomijaj tylko nowe, jeszcze puste wpisy.
+- `checkedAt` przy pełnym zapisie działa jak przy `/checked`: `false → true` ustawia teraz, `true → true`
+  zachowuje pierwszą wartość, `true → false` czyści.
 - `id`, który nie jest wpisem **tego** notatnika = `404` (backend nigdy nie tworzy wpisu „po cichu").
 - Zmiana `kind` wpisu w miejscu jest dozwolona (o ile pasuje do rodzaju notatnika) — id zostaje.
 - Limit: **500 wpisów** na notatnik.
@@ -171,6 +185,9 @@ PUT /api/notebooks/{id}/entries/{entryId}/checked   { isChecked: true }   → No
 Wysyłasz **intencję**, nie przełącznik — dwa razy `true` zostawia jedno odhaczenie, a `checkedAt` zostaje
 z pierwszego razu. Bezpieczne do powtórzenia z kolejki offline. Odhaczyć da się tylko `ChecklistItem`.
 
+⚠️ `/checked` zmienia **tylko ten jeden wpis** — odhaczenie rodzica nie odhacza podpunktów. Jeśli apka ma
+kaskadę, widget musi albo wysłać osobny request dla każdego dziecka, albo świadomie jej nie mieć.
+
 **Odhaczone na dół — tylko w widoku.** Backend trzyma kolejność, w jakiej ją zapisałeś. Zalecamy sortować
 odhaczone na dół **przy renderowaniu**, a do zapisu wysyłać kolejność danych. Grupuj przy tym rodzica z jego
 wciętymi dziećmi — inaczej odhaczony rodzic odjedzie od swoich nieodhaczonych podpunktów (a ich wcięcie przy
@@ -192,15 +209,18 @@ to kolejność w tablicy.
 
 ---
 
-## 6. Tekst (markdown)
+## 6. Tekst notatki
 
-`RichText` przechowuje **markdown** — format na zawsze, eksportowalny, renderowany przez każdą bibliotekę.
+W v1 `RichText` to **zwykły tekst**: wyświetlasz dokładnie to, co użytkownik wpisał, bez renderowania markdownu.
+Pole w API nadal nazywa się `markdown`.
 
-- 🔴 **Renderuj z wyłączonym surowym HTML-em**, a linki ogranicz do `http(s)://` i `mailto:`. Backend zapisuje
-  tekst dosłownie i go **nie sanityzuje** — to renderer jest zabezpieczeniem.
-- Limit: **20 000 znaków** na wpis. Pusty string to legalna pusta notatka.
-- ⚠️ Backend **przycina białe znaki na obu końcach** każdego stringa w requeście — markdown też. Wcięta
-  pierwsza linia albo blok kodu na samym początku straci wcięcie. Na razie świadomie tak zostaje.
+- Limit: **20 000 znaków** na wpis. Pusty string to legalna pusta notatka. Wysłany `null` albo pominięte pole
+  zapisują się jako `""` (tak samo `value` w polu karty).
+- ⚠️ Backend **przycina białe znaki na obu końcach** każdego stringa w requeście — tekst notatki też. Wcięta
+  pierwsza linia straci wcięcie.
+- Gdyby formatowanie kiedyś wróciło: backend **nie sanityzuje** tekstu, więc renderer musiałby mieć wyłączony
+  surowy HTML i linki tylko `http(s)://` / `mailto:`. Stare notatki trzeba by oznaczyć jako zwykły tekst
+  (dodatkowe pole), żeby nie zmieniły wyglądu.
 
 ---
 

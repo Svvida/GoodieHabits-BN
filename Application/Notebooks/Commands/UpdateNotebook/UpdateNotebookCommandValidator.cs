@@ -11,7 +11,7 @@ namespace Application.Notebooks.Commands.UpdateNotebook
                 .GreaterThan(0).WithMessage("NotebookId must be greater than 0.");
 
             RuleFor(c => c.Title)
-                .NotEmpty().WithMessage("Title is required.")
+                .NotNull().WithMessage("Title must not be null (send an empty string for no title).")
                 .MaximumLength(NotebookLimits.NotebookTitleMaxLength)
                 .WithMessage("Title must not exceed {MaxLength} characters.");
 

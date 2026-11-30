@@ -9,7 +9,6 @@ namespace Application.Notebooks.Commands.CreateNotebook
         public CreateNotebookCommandValidator()
         {
             RuleFor(c => c.Title)
-                .NotEmpty().WithMessage("Title is required.")
                 .MaximumLength(NotebookLimits.NotebookTitleMaxLength)
                 .WithMessage("Title must not exceed {MaxLength} characters.");
 

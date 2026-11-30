@@ -22,8 +22,8 @@ namespace Domain.Interfaces.Repositories
         Task<List<Notebook>> GetUserNotebooksAsync(int userProfileId, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// The grid: the user's notebooks, pinned first, then by position, each with its counts and its first
-        /// <paramref name="previewEntryCount"/> entries. Read-only.
+        /// The grid: the user's notebooks, pinned first, then by position, each with its counts and up to
+        /// <paramref name="previewEntryCount"/> entries (unchecked first, then by position). Read-only.
         /// </summary>
         /// <param name="archived">Only archived (true) or only non-archived (false) notebooks; null for both.</param>
         /// <param name="searchTerms">

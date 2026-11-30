@@ -44,6 +44,12 @@ namespace Application.Tests.Notebooks
             => CreateErrors(NotebookKindEnum.Note, Item("Mleko")).Should().Contain("A Note notebook cannot contain ChecklistItem entries.");
 
         [Fact]
+        public void Create_ShouldAcceptAnEmptyTitle()
+            => new CreateNotebookCommandValidator()
+                .Validate(new CreateNotebookCommand(string.Empty, NotebookKindEnum.Note, null, [], 1))
+                .IsValid.Should().BeTrue();
+
+        [Fact]
         public void Create_ShouldRejectABadColour()
             => new CreateNotebookCommandValidator()
                 .Validate(new CreateNotebookCommand("Tytuł", NotebookKindEnum.Note, "red", [], 1))

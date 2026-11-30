@@ -65,7 +65,7 @@ namespace Application.Tests.Notebooks
         }
 
         [Fact]
-        public async Task GetNotebooks_ShouldCountEntriesAndUncheckedItemsAndPreviewTheFirstFive()
+        public async Task GetNotebooks_ShouldCountItemsAndPreviewFiveWithCheckedOnesLast()
         {
             var profileId = await CreateProfileAsync();
             await AddAsync(Notebook.Create(profileId, "Zakupy", NotebookKindEnum.Checklist),
@@ -82,9 +82,24 @@ namespace Application.Tests.Notebooks
 
             card.EntryCount.Should().Be(7);
             card.UncheckedCount.Should().Be(3, "sections don't count, checked items don't count");
+            card.CheckedCount.Should().Be(2);
             card.Preview.Should().HaveCount(NotebookPreview.EntryCount);
-            card.Preview.Select(e => e.Title).Should().Equal("Nabiał", "Mleko", "Ser", "Jogurt", "Pieczywo");
-            card.Preview[1].IsChecked.Should().BeTrue();
+            card.Preview.Select(e => e.Title).Should().Equal("Nabiał", "Ser", "Jogurt", "Pieczywo", "Chleb");
+        }
+
+        [Fact]
+        public async Task GetNotebooks_ShouldFillThePreviewWithCheckedItemsWhenFewAreLeft()
+        {
+            var profileId = await CreateProfileAsync();
+            await AddAsync(Notebook.Create(profileId, "Zakupy", NotebookKindEnum.Checklist),
+                Item("Mleko", isChecked: true),
+                Item("Ser"),
+                Item("Chleb", isChecked: true));
+
+            var card = (await new GetNotebooksQueryHandler(_unitOfWork, _mapper)
+                .Handle(new GetNotebooksQuery(profileId, false), CancellationToken.None)).Single();
+
+            card.Preview.Select(e => e.Title).Should().Equal("Ser", "Mleko", "Chleb");
         }
 
         [Fact]

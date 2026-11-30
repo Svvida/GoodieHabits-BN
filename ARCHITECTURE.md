@@ -456,7 +456,7 @@ overview; the decisions and their rationale live in **[`docs/workouts-module.md`
 
 Notes, checklists and item catalogs, built to one product bar: **replace Google Keep (notes, lists and a phone
 widget) for two users, one phone each.** Keyed on **`UserProfile`** and following every convention above.
-**Built and green** (103 tests inside 874 total) and verified live against production, including wipeout and
+**Built and green** (107 tests inside 878 total) and verified live against production, including wipeout and
 account deletion. This section is the overview; the decisions and their rationale live in
 **[`docs/notebooks-module.md`](./docs/notebooks-module.md)**. Read it before changing any of the rules below.
 
@@ -467,14 +467,14 @@ account deletion. This section is the overview; the decisions and their rational
   alike; size caps live in `NotebookLimits` (the `WorkoutLimits` pattern).
 - **Storage boundary:** relational rows plus a JSON body column in the existing SQL Server. *If the server
   filters, sorts, searches or links to it, it's a column; if only the client renders it, it's JSON.* Bodies are
-  a `[JsonPolymorphic]` hierarchy behind a `HasConversion` (the `ShopItemPayload` pattern). Markdown, never
-  HTML; the client renderer is the safety guarantee.
+  a `[JsonPolymorphic]` hierarchy behind a `HasConversion` (the `ShopItemPayload` pattern). Note text is plain
+  text in v1 (the field is called `markdown`).
 - **Editing is one full-replacement `PUT .../entries`:** entries with an id are updated in place (stable ids
   for the widget and the tick), entries without one are created, and omitted ones are deleted. All-or-nothing,
   through the aggregate. Plus the idempotent tick and a non-idempotent append. Create puts the notebook at the
   top; reorder must name every notebook, archived included. Every write returns the whole notebook.
 - **No position in any payload:** array index is order, as with routines and sessions (§14).
-- **The list returns previews** (first 5 entries, markdown cut to 300) from one SQL statement with a
+- **The list returns previews** (5 entries, unchecked first, text cut to 300) from one SQL statement with a
   per-notebook `ROW_NUMBER`. The same shape feeds the widget, so there's no widget endpoint.
 - **Search** is `LIKE` over a maintained `SearchText` column (never the JSON body, which would match key
   names). Every word must match the title or any entry. Without an explicit `archived`, a search spans the

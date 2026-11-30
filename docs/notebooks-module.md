@@ -11,9 +11,10 @@ Google Keep — notes and lists plus a phone widget — for two users, one phone
 - Supersedes `docs/notebooks-module-plan.md` (the phase-by-phase build checklist), deleted 2026-11-28. Recover
   it from git history for the build log, or for the first draft's sync design and why it was cut.
 
-## Status (2026-11-28)
+## Status (2026-11-30)
 
-**Done and green**: 103 notebooks tests inside **874** total. All four phases are complete: domain +
+**Done and green**: 107 notebooks tests inside **878** total. **Not deployed** (the migration is applied to the
+production database, the API isn't published). All four phases are complete: domain +
 persistence, the API, search, and docs. Built on branch `notebooks-module`, which merges into `finance-module`
 after the FE handoff, with the owner's OK.
 
@@ -21,6 +22,10 @@ after the FE handoff, with the owner's OK.
 - every endpoint, the 400/404 paths and search behaviour, with the `claude` test account;
 - wipeout and account deletion with data in *every* module (finance, workouts, supplements, notebooks), on
   throwaway accounts. `DeleteModuleDataAsync`'s FK order holds on SQL Server.
+
+**Changed after the FE review (2026-11-30)**, not re-run against production: optional titles, `checkedCount` and
+the unchecked-first preview (SQL checked with `ToQueryString`), documented status codes. Null handling was
+checked over HTTP with no database behind it.
 
 ## Scope — and what it is not
 
@@ -54,7 +59,7 @@ every piece can be added later without a breaking change (see "Cut, and safe to 
 
 ## Data model
 
-**`Notebook`** *(aggregate root)* — `UserProfileId`, `Title` (100), `Kind`, `ColorHex?` (`#RRGGBB`, stored
+**`Notebook`** *(aggregate root)* — `UserProfileId`, `Title` (100, **may be empty**, never null), `Kind`, `ColorHex?` (`#RRGGBB`, stored
 upper-case), `IsPinned`, `IsArchived`, `Position` (0-based). Owns its entries. Index `(UserProfileId, Position)`.
 Duplicate titles are legal.
 
@@ -105,9 +110,13 @@ for any real note.
 - **Position *is* order.** `Position` is a column but **no payload carries it**: the array index is the order
   (the routines lesson). Deleting leaves a gap in stored positions, which is invisible. The next create or
   reorder renumbers.
-- **Markdown, never HTML.** Stored content is forever. ⚠️ The safety guarantee lives in the **client renderer**
-  (raw HTML off, links limited to `http(s)`/`mailto`). The server doesn't validate a "markdown subset", because
-  inline HTML is legal markdown and it couldn't do so honestly.
+- **Plain text in v1** (2026-11-30): the client shows `RichTextBody.markdown` as typed. Formatting added little
+  (lists, headings and label/value pairs are already structure) and cost the FE a renderer, an edit/preview mode
+  and link filtering. The field keeps its name. If rendering returns, add a `format` field so existing notes stay
+  plain. ⚠️ The server stores text verbatim, so a renderer would be the safety guarantee: raw HTML off, links
+  limited to `http(s)`/`mailto`.
+- **The title is optional**, because most quick notes have none. Create accepts it omitted; `PUT /{id}` requires
+  the key but allows `""`, so a client can't wipe a title by leaving it out.
 - **Deletes are hard, concurrency is last-write-wins**, like the rest of the app. Both FKs **cascade**
   (`UserProfile → Notebook → NotebookEntry`, a single path), so unlike finance/workouts there is no `NoAction`
   reshaping.
@@ -144,12 +153,12 @@ for any real note.
 
 ### Reads & search
 
-- **The list returns previews** (Keep grid): metadata, `entryCount`, `uncheckedCount` and the **first 5 entries
-  by position**, checked ones included. RichText markdown is cut to **300** chars, never splitting a surrogate
-  pair. `NotebookPreview` holds both numbers. The same shape feeds a "pinned notes" widget, so there is **no
+- **The list returns previews** (Keep grid): metadata, `entryCount`, `uncheckedCount`, `checkedCount` and **up to
+  5 entries, unchecked first**, each group by position. Position order alone left a list with its ticked items on
+  top previewing as finished. RichText is cut to **300** chars, never splitting a surrogate pair. `NotebookPreview` holds both numbers. The same shape feeds a "pinned notes" widget, so there is **no
   dedicated widget endpoint**; a single-notebook widget uses `GET /{id}`. Sorted pinned first, then position.
 - **The preview is one SQL statement.** Counts are correlated subqueries, and the preview is
-  `ROW_NUMBER() OVER (PARTITION BY NotebookId ORDER BY Position) <= 5`, so only five bodies per card are read.
+  `ROW_NUMBER() OVER (PARTITION BY NotebookId ORDER BY IsChecked, Position) <= 5`, so only five bodies per card are read.
   This was checked with `ToQueryString`, not just InMemory.
 - **Search: a maintained `SearchText` column**, never the JSON. A `LIKE` over the body would match key names
   (`"markdown"`, `"note"`) and discriminators. The entity recomputes `SearchText` (title + the body's human
@@ -181,6 +190,9 @@ for any real note.
 - ⚠️ **`TrimmingJsonConverter` trims every incoming string**, so markdown loses leading whitespace too (an
   indented first line, a leading code block). The entity itself only `TrimEnd`s markdown. Accepted for v1; if
   it matters, exempt `RichTextBody.Markdown` with a property-level `[JsonConverter]`.
+- **Explicit nulls:** `markdown` and a catalog field's `value` are stored as `""`; a null `label` is a 400.
+- **Swagger nullability** is fixed per property (`NonNullableStringsSchemaFilter`) for the notebook strings that
+  are never null. `SupportNonNullableReferenceTypes` would rewrite every module's contract.
 - **Swagger renders STJ polymorphism, not C# inheritance** (`SwaggerJsonPolymorphism`). A type gets `oneOf` only
   when it carries `[JsonDerivedType]`, and a discriminator only when each subtype has exactly one value. This
   also corrected the public-profile endpoint's documented response. A global `UseOneOfForPolymorphism()` alone
@@ -244,7 +256,7 @@ Applied to production on 2026-11-28 (the owner backed up first). Phases 2–4 ne
 
 ## Tests
 
-103 tests in `Application.Tests/Notebooks/`:
+107 tests in `Application.Tests/Notebooks/`:
 
 - **Pure:** `Models/NotebookTests` covers every entity guard (kind pairing, indent rules, caps, body/kind
   agreement, all-or-nothing replacement, idempotent tick).
@@ -287,4 +299,5 @@ redundant `"kind"`. The contract test guards it.
 
 Front-end work lives in the FE repo (`GoodieHabbi-FN`). The backend contracts `docs/notebooks-api-schema.ts`
 (hand-written, live), `docs/swagger.json` (generated) and `docs/notatki-frontend.md` (the FE guide, Polish) are
-current as of 2026-11-28.
+current as of 2026-11-30. **They live only here**: the FE repo reads them from `../GoodieHabits-BN/docs/` rather
+than keeping copies. The reply to the FE's review is `docs/notatki-odpowiedz-be.md`.

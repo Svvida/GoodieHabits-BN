@@ -8,7 +8,7 @@
  *  - Enums serialize as STRINGS ("Checklist", "RichText") via JsonStringEnumConverter.
  *  - `DateTime` serializes as an ISO-8601 UTC timestamp ("...Z"). There are no calendar dates in this module.
  *  - C# `decimal` -> number; nullable -> `T | null`. Responses always include null-valued keys.
- *  - Every incoming string is TRIMMED by the server (both ends) — markdown included.
+ *  - Every incoming string is TRIMMED by the server (both ends) — note text included.
  *  - Every endpoint is authenticated; the user comes from the JWT and is never sent in a body.
  *
  * ⚠️ Three rules run through the whole module:
@@ -44,12 +44,13 @@ export type NotebookEntryKind = 'RichText' | 'ChecklistItem' | 'CatalogItem' | '
 // ═══════════════════════════ Entry bodies ══════════════════════════
 
 /**
- * Markdown. ⚠️ Render with raw HTML DISABLED and links limited to http(s)/mailto — the server stores the
- * text verbatim (within 20 000 chars) and does not sanitize it.
+ * The text of a note. PLAIN TEXT in v1: show it as typed, no markdown rendering (the field keeps its name).
+ * The server stores it verbatim (within 20 000 chars) and does not sanitize it, so if rendering is ever added,
+ * raw HTML must be off and links limited to http(s)/mailto.
  */
 export interface RichTextBody {
   type: 'RichText';
-  /** ≤ 20 000 chars. An empty string is a legal empty note. */
+  /** ≤ 20 000 chars. An empty string is a legal empty note; a sent null is stored as "". */
   markdown: string;
 }
 
@@ -67,7 +68,7 @@ export interface ChecklistItemBody {
 export interface CatalogField {
   /** Required, ≤ 60 chars. Free text — there are no declared templates (yet). */
   label: string;
-  /** ≤ 500 chars. May be empty: a field the user hasn't filled in. */
+  /** ≤ 500 chars. May be empty: a field the user hasn't filled in. A sent null is stored as "". */
   value: string;
 }
 
@@ -105,7 +106,10 @@ export interface NotebookEntryDto {
   indent: 0 | 1;
   /** Only ever true for a ChecklistItem. */
   isChecked: boolean;
-  /** UTC instant of the tick that checked it; null while unchecked. Re-checking keeps the first one. */
+  /**
+   * UTC instant of the tick that checked it; null while unchecked. The same rule for the tick endpoint and a
+   * full save: unchecked -> checked stamps now, checked -> checked keeps the first one, unchecking clears it.
+   */
   checkedAt: string | null;
   /** null for a Section, a plain checklist item, or a catalog item without fields. */
   body: NotebookEntryBody | null;
@@ -114,7 +118,7 @@ export interface NotebookEntryDto {
 /** What GET /{id} and EVERY notebook write returns (except DELETE and PUT /order, which are 204). */
 export interface NotebookDto {
   id: number;
-  /** ≤ 100 chars, trimmed. */
+  /** ≤ 100 chars, trimmed. "" for an untitled notebook, never null. */
   title: string;
   kind: NotebookKind;
   /** "#RRGGBB", always upper-case; null = default colour. */
@@ -137,9 +141,11 @@ export interface NotebookSummaryDto {
   entryCount: number;
   /** Unchecked ChecklistItems; 0 for Note and Catalog notebooks. */
   uncheckedCount: number;
+  /** Checked ChecklistItems; 0 for Note and Catalog notebooks. */
+  checkedCount: number;
   /**
-   * The first 5 entries BY POSITION — checked items included. RichText markdown is cut to 300 chars
-   * (possibly mid-syntax: render it tolerantly, or as plain text). Open the notebook for the rest.
+   * Up to 5 entries: UNCHECKED FIRST, then checked, each group by position. So for a checklist this is not
+   * the notebook's order. RichText is cut to 300 chars. Open the notebook for the rest.
    */
   preview: NotebookEntryDto[];
 }
@@ -189,8 +195,8 @@ export interface NotebookEntryInput {
 
 /** POST /api/notebooks — the new notebook goes to the TOP of the grid. 409 past 200 notebooks. */
 export interface CreateNotebookRequest {
-  /** Required, ≤ 100 chars. */
-  title: string;
+  /** Optional, ≤ 100 chars. Omitted, null or "" = untitled. */
+  title?: string | null;
   /** Defaults to 'Note'. Fixed for the notebook's life. */
   kind?: NotebookKind;
   /** "#RRGGBB" (any case). */
@@ -204,6 +210,7 @@ export interface CreateNotebookRequest {
  * ⚠️ An omitted or null `colorHex` RESETS the colour. Entries are untouched (they have their own endpoint).
  */
 export interface UpdateNotebookRequest {
+  /** Required, may be "" (untitled). Omitted or null is a 400. */
   title: string;
   colorHex?: string | null;
 }

@@ -19,8 +19,12 @@ namespace Application.Notebooks.Dtos
         /// <summary>Unchecked checklist items; 0 for notes and catalogs.</summary>
         public int UncheckedCount { get; set; }
 
+        /// <summary>Checked checklist items; 0 for notes and catalogs.</summary>
+        public int CheckedCount { get; set; }
+
         /// <summary>
-        /// The first <see cref="Common.NotebookPreview.EntryCount"/> entries, in order. RichText markdown is cut
+        /// Up to <see cref="Common.NotebookPreview.EntryCount"/> entries: unchecked first, then checked, each group
+        /// in order. RichText markdown is cut
         /// to <see cref="Common.NotebookPreview.MarkdownLength"/> characters — open the notebook for the rest.
         /// </summary>
         public List<NotebookEntryDto> Preview { get; set; } = [];

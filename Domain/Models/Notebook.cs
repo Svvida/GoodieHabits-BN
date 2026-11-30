@@ -17,7 +17,8 @@ namespace Domain.Models
     {
         public int Id { get; set; }
         public int UserProfileId { get; private set; }
-        public string Title { get; private set; } = null!;
+        /// <summary>Empty for an untitled notebook (a quick note), never null.</summary>
+        public string Title { get; private set; } = string.Empty;
 
         /// <summary>Picks the renderer and the allowed entry kinds. Immutable after create.</summary>
         public NotebookKindEnum Kind { get; private set; }
@@ -53,14 +54,13 @@ namespace Domain.Models
         public static Notebook Create(int userProfileId, string title, NotebookKindEnum kind, string? colorHex = null, int position = 0)
             => new(userProfileId, title, kind, colorHex, position);
 
-        public void Rename(string title)
+        public void Rename(string? title)
         {
-            if (string.IsNullOrWhiteSpace(title))
-                throw new InvalidArgumentException("Notebook title cannot be null or whitespace.");
-            if (title.Trim().Length > NotebookLimits.NotebookTitleMaxLength)
+            var trimmed = title?.Trim() ?? string.Empty;
+            if (trimmed.Length > NotebookLimits.NotebookTitleMaxLength)
                 throw new InvalidArgumentException($"Notebook title cannot exceed {NotebookLimits.NotebookTitleMaxLength} characters.");
 
-            Title = title.Trim();
+            Title = trimmed;
         }
 
         public void SetColor(string? colorHex)

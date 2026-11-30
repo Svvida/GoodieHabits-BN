@@ -24,6 +24,8 @@ namespace Api.Controllers
     [ApiController]
     [Authorize]
     [Route("api/notebooks")]
+    // Error bodies come in three shapes (docs/notebooks-api-schema.ts), so no single schema is claimed for them.
+    [ProducesErrorResponseType(typeof(void))]
     public class NotebooksController(ISender sender) : ControllerBase
     {
         /// <summary>
@@ -34,6 +36,8 @@ namespace Api.Controllers
         /// </para>
         /// </summary>
         [HttpGet]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<ActionResult<IEnumerable<NotebookSummaryDto>>> GetAsync(
             [FromQuery] bool? archived = null, [FromQuery] string? search = null, CancellationToken cancellationToken = default)
         {
@@ -42,6 +46,8 @@ namespace Api.Controllers
         }
 
         [HttpGet("{id:int}")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<NotebookDto>> GetByIdAsync(int id, CancellationToken cancellationToken = default)
         {
             var query = new GetNotebookByIdQuery(id, User.GetCurrentUserProfileId());
@@ -50,16 +56,22 @@ namespace Api.Controllers
 
         /// <summary>Creates a notebook at the top of the grid, optionally with its first entries.</summary>
         [HttpPost]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<ActionResult<NotebookDto>> CreateAsync(
             [FromBody] CreateNotebookRequest request, CancellationToken cancellationToken = default)
         {
             var command = new CreateNotebookCommand(
-                request.Title, request.Kind, request.ColorHex, request.Entries ?? [], User.GetCurrentUserProfileId());
+                request.Title ?? string.Empty, request.Kind, request.ColorHex, request.Entries ?? [], User.GetCurrentUserProfileId());
             return Ok(await sender.Send(command, cancellationToken).ConfigureAwait(false));
         }
 
         /// <summary>Title and colour. The kind is fixed at create.</summary>
         [HttpPut("{id:int}")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<NotebookDto>> UpdateAsync(
             int id, [FromBody] UpdateNotebookRequest request, CancellationToken cancellationToken = default)
         {
@@ -68,6 +80,8 @@ namespace Api.Controllers
         }
 
         [HttpDelete("{id:int}")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> DeleteAsync(int id, CancellationToken cancellationToken = default)
         {
             await sender.Send(new DeleteNotebookCommand(id, User.GetCurrentUserProfileId()), cancellationToken)
@@ -76,6 +90,9 @@ namespace Api.Controllers
         }
 
         [HttpPatch("{id:int}/pinned")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<NotebookDto>> SetPinnedAsync(
             int id, [FromBody] SetNotebookPinnedRequest request, CancellationToken cancellationToken = default)
         {
@@ -84,6 +101,9 @@ namespace Api.Controllers
         }
 
         [HttpPatch("{id:int}/archived")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<NotebookDto>> SetArchivedAsync(
             int id, [FromBody] SetNotebookArchivedRequest request, CancellationToken cancellationToken = default)
         {
@@ -96,6 +116,8 @@ namespace Api.Controllers
         /// order. Anything else is a 400.
         /// </summary>
         [HttpPut("order")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> ReorderAsync(
             [FromBody] ReorderNotebooksRequest request, CancellationToken cancellationToken = default)
         {
@@ -109,6 +131,9 @@ namespace Api.Controllers
         /// <b>deleted</b> — an empty array clears the notebook.
         /// </summary>
         [HttpPut("{id:int}/entries")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<NotebookDto>> ReplaceEntriesAsync(
             int id, [FromBody] ReplaceNotebookEntriesRequest request, CancellationToken cancellationToken = default)
         {
@@ -118,6 +143,9 @@ namespace Api.Controllers
 
         /// <summary>Adds one entry at the end (quick add from the widget).</summary>
         [HttpPost("{id:int}/entries")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<NotebookDto>> AppendEntryAsync(
             int id, [FromBody] AppendNotebookEntryRequest request, CancellationToken cancellationToken = default)
         {
@@ -127,6 +155,9 @@ namespace Api.Controllers
 
         /// <summary>The tick. Idempotent — send the desired state.</summary>
         [HttpPut("{id:int}/entries/{entryId:int}/checked")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<NotebookDto>> SetEntryCheckedAsync(
             int id, int entryId, [FromBody] SetNotebookEntryCheckedRequest request, CancellationToken cancellationToken = default)
         {

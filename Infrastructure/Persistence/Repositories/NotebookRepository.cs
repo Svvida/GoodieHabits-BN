@@ -75,7 +75,9 @@ namespace Infrastructure.Persistence.Repositories
                     n.Position,
                     n.Entries.Count(),
                     n.Entries.Count(e => e.Kind == NotebookEntryKindEnum.ChecklistItem && !e.IsChecked),
-                    n.Entries.OrderBy(e => e.Position).Take(previewEntryCount).ToList()))
+                    n.Entries.Count(e => e.IsChecked),
+                    // Ticked items last, so a list with its done items on top doesn't preview as finished.
+                    n.Entries.OrderBy(e => e.IsChecked).ThenBy(e => e.Position).Take(previewEntryCount).ToList()))
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
         }

@@ -43,7 +43,6 @@ namespace Application.Tests.Notebooks.Models
 
         [Theory]
         [InlineData(0, "Zakupy", null)]
-        [InlineData(1, "   ", null)]
         [InlineData(1, "Zakupy", "red")]
         [InlineData(1, "Zakupy", "#GGGGGG")]
         public void Create_ShouldRejectInvalidInput(int userProfileId, string title, string? color)
@@ -51,6 +50,17 @@ namespace Application.Tests.Notebooks.Models
             var act = () => Notebook.Create(userProfileId, title, NotebookKindEnum.Checklist, color);
 
             act.Should().Throw<InvalidArgumentException>();
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData(null)]
+        public void Create_ShouldStoreAMissingTitleAsEmpty(string? title)
+        {
+            var notebook = Notebook.Create(1, title!, NotebookKindEnum.Note);
+
+            notebook.Title.Should().BeEmpty();
         }
 
         [Fact]
