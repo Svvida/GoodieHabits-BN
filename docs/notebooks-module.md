@@ -13,10 +13,9 @@ Google Keep — notes and lists plus a phone widget — for two users, one phone
 
 ## Status (2026-11-30)
 
-**Done and green**: 107 notebooks tests inside **882** total. **Not deployed** (the migration is applied to the
-production database, the API isn't published). All four phases are complete: domain +
-persistence, the API, search, and docs. Built on branch `notebooks-module`, which merges into `finance-module`
-after the FE handoff, with the owner's OK.
+**Done and green**: 107 notebooks tests inside **882** total. **Published** to production on 2026-11-30. All four phases are complete: domain +
+persistence, the API, search, and docs. Built on branch `notebooks-module`, merged into `finance-module`
+on 2026-11-30.
 
 **Verified live against production** (a local run of the branch, not a deploy), beyond what InMemory can prove:
 - every endpoint, the 400/404 paths and search behaviour, with the `claude` test account;

@@ -7,13 +7,12 @@ BE-4 to osobny temat przed widgetem. Niżej też jedna rzecz do poprawienia w pl
 
 ## Najpierw dwie sprawy organizacyjne
 
-- **API nie jest wdrożone.** Migracja jest w produkcyjnej bazie, ale sam moduł nie został opublikowany. Damy
-  znać po wdrożeniu.
+- **API jest wdrożone** (30.11) pod `https://goodiehabits.runasp.net`, razem ze zmianami opisanymi niżej.
 - **Dokumenty żyją tylko w repo BE.** Kopie w `GoodieHabbi-FN/docs/` zostały usunięte. Czytajcie je z
   `../GoodieHabits-BN/docs/` (licząc od katalogu głównego FE):
   [`notatki-frontend.md`](./notatki-frontend.md), [`notebooks-api-schema.ts`](./notebooks-api-schema.ts),
   [`notebooks-module.md`](./notebooks-module.md), `swagger.json`. Linki w waszym planie trzeba przestawić.
-  Zawartość zależy od gałęzi wyciągniętej w repo BE; zmiany opisane tutaj są na `notebooks-module`.
+  Zawartość zależy od gałęzi wyciągniętej w repo BE; zmiany opisane tutaj są na `finance-module`.
 
 ## Odpowiedzi
 
@@ -93,7 +92,7 @@ osobne requesty albo świadomie zachowywać się inaczej.
 Zgoda. Backend działa tak samo, pole nadal nazywa się `markdown`. Dokumentacja opisuje je teraz jako zwykły
 tekst w v1.
 
-## Poza notatkami: hasła (jeszcze niewdrożone, wyjdą razem z notatkami)
+## Poza notatkami: hasła
 
 - **Zmiana hasła nie zapisywała się.** `PUT /api/accounts/me/password` odpowiadał `204`, a stare hasło dalej
   działało. Naprawione, bez zmian w kontrakcie.
