@@ -93,7 +93,7 @@ osobne requesty albo świadomie zachowywać się inaczej.
 Zgoda. Backend działa tak samo, pole nadal nazywa się `markdown`. Dokumentacja opisuje je teraz jako zwykły
 tekst w v1.
 
-## Poza notatkami: hasła (osobna gałąź, jeszcze niewdrożone)
+## Poza notatkami: hasła (jeszcze niewdrożone, wyjdą razem z notatkami)
 
 - **Zmiana hasła nie zapisywała się.** `PUT /api/accounts/me/password` odpowiadał `204`, a stare hasło dalej
   działało. Naprawione, bez zmian w kontrakcie.

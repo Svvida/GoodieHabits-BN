@@ -12,10 +12,13 @@ namespace Application.Accounts.Commands.VerifyPasswordResetCode
 
             var utcNow = clock.GetCurrentInstant().ToDateTimeUtc();
 
-            if (user is null || user.ResetPasswordCode is null || user.ResetPasswordCodeExpiresAt < utcNow)
+            if (user is null || !user.TrySpendResetCodeAttempt(utcNow))
                 return false;
 
-            return user.ResetPasswordCode == request.ResetCode;
+            // Saved before comparing: a request that cannot record its attempt learns nothing about the code.
+            await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+            return user.MatchesResetCode(request.ResetCode);
         }
     }
 }

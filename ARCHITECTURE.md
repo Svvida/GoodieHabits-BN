@@ -456,7 +456,7 @@ overview; the decisions and their rationale live in **[`docs/workouts-module.md`
 
 Notes, checklists and item catalogs, built to one product bar: **replace Google Keep (notes, lists and a phone
 widget) for two users, one phone each.** Keyed on **`UserProfile`** and following every convention above.
-**Built and green** (107 tests inside 878 total) and verified live against production, including wipeout and
+**Built and green** (107 tests inside 882 total) and verified live against production, including wipeout and
 account deletion. This section is the overview; the decisions and their rationale live in
 **[`docs/notebooks-module.md`](./docs/notebooks-module.md)**. Read it before changing any of the rules below.
 

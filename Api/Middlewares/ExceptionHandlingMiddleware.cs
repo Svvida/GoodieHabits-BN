@@ -1,5 +1,6 @@
 ﻿using Application.Common.Exceptions;
 using Domain.Exceptions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Api.Middlewares
@@ -34,6 +35,12 @@ namespace Api.Middlewares
                 logger.LogError("Caught AppException: {ExceptionType} - {Message}", ex.GetType().Name, ex.Message);
                 context.Response.StatusCode = ex.StatusCode;
                 await HandleExceptionAsync(context, ex);
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                logger.LogWarning("Concurrent update rejected: {Message}", ex.Message);
+                context.Response.StatusCode = StatusCodes.Status409Conflict;
+                await HandleExceptionAsync(context, new Exception("The request conflicted with another one. Try again."));
             }
             catch (SecurityTokenException ex)
             {
